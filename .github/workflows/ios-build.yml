@@ -1,0 +1,53 @@
+name: Build LocalAgent Source Prototype
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test actual production C approval gate and path validation
+        run: |
+          mkdir -p Build
+          cc -std=c11 -Wall -Wextra -Werror -ICore Core/ApprovalGate.c Tests/test_gate.c -o Build/test-gate
+          ./Build/test-gate
+          python3 Tests/test_security.py
+  ios-unsigned:
+    needs: security-core
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Generate Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec project.yml
+      - name: Build for iPhone without signing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Build
+          xcodebuild -version
+          xcodebuild -project LocalAgent.xcodeproj -scheme LocalAgent -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath Build/DerivedData CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO clean build 2>&1 | tee Build/xcodebuild.log
+      - name: Package unsigned app, not an installable signed release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Build/Package/Payload
+          cp -R Build/DerivedData/Build/Products/Release-iphoneos/LocalAgent.app Build/Package/Payload/
+          cd Build/Package
+          /usr/bin/zip -qry ../LocalAgent-source-prototype-UNSIGNED.ipa Payload
+      - name: Upload build artifacts and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LocalAgent-source-prototype-unsigned
+          path: |
+            Build/LocalAgent-source-prototype-UNSIGNED.ipa
+            Build/xcodebuild.log
+            Build/security-results.json
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,15 @@
+Build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+.DS_Store
+*.p12
+*.pfx
+*.mobileprovision
+*.key
+.env
+.env.*
+chat.json
+grants.json
+__pycache__/
+*.pyc

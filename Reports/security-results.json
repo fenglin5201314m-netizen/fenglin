@@ -1,0 +1,17 @@
+{
+  "scope": "Actual production C gate/path implementation; Swift source contract only, NOT iOS runtime validation",
+  "assertions": 504022,
+  "tests": [
+    {
+      "compiler": "cc",
+      "assertions": 252009,
+      "status": "PASS"
+    },
+    {
+      "compiler": "clang",
+      "assertions": 252009,
+      "status": "PASS"
+    }
+  ],
+  "status": "PASS"
+}
