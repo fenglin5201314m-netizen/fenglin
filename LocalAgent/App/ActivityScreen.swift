@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 struct ActivityScreen: View {
     @EnvironmentObject private var store: AgentStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -27,7 +28,7 @@ struct ActivityScreen: View {
                 }
                 Section("操作记录 · 最新在前") {
                     if store.activities.isEmpty {
-                        ContentUnavailableView("暂无活动记录", systemImage: "clock", description: Text("文件访问、审批和模型请求等事件由本地服务记录后显示在这里。"))
+                        NativeEmptyState(title: "暂无活动", systemImage: "clock", detail: "实际的读取和审批记录会显示在这里。")
                     } else {
                         ForEach(store.activities) { activity in
                             HStack(alignment: .top, spacing: 12) {
@@ -46,6 +47,9 @@ struct ActivityScreen: View {
                 }
             }
             .navigationTitle("活动")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("完成") { dismiss() } }
+            }
         }
     }
 }

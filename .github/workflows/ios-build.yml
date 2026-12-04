@@ -15,12 +15,22 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -ICore Core/ApprovalGate.c Tests/test_gate.c -o Build/test-gate
           ./Build/test-gate
           python3 Tests/test_security.py
+          python3 Tests/test_ios16_contract.py
   ios-unsigned:
     needs: security-core
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify native conversation and official protocol foundations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Build
+          swiftc -swift-version 5 -parse-as-library Core/Models.swift Core/ConversationArchive.swift Tests/test_conversations.swift -o Build/test-conversations
+          Build/test-conversations | tee Build/conversation-tests.log
+          swiftc -swift-version 5 -parse-as-library Core/CodexProtocol.swift Tests/test_codex_protocol.swift -o Build/test-codex-protocol
+          Build/test-codex-protocol | tee Build/codex-protocol-tests.log
       - name: Generate Xcode project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -49,5 +59,7 @@ jobs:
             Build/LocalAgent-source-prototype-UNSIGNED.ipa
             Build/xcodebuild.log
             Build/security-results.json
+            Build/conversation-tests.log
+            Build/codex-protocol-tests.log
           if-no-files-found: warn
           retention-days: 7

@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 struct SettingsScreen: View {
     @EnvironmentObject private var store: AgentStore
+    @Environment(\.dismiss) private var dismiss
     @State private var showsConnectionEditor = false
 
     var body: some View {
@@ -20,8 +21,8 @@ struct SettingsScreen: View {
                     Label("API Key 由系统 Keychain 保管，不在界面回读", systemImage: "key")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Button("编辑模型连接…", systemImage: "lock.shield") {
-                        showsConnectionEditor = true
+                    Button { showsConnectionEditor = true } label: {
+                        Label("编辑模型连接…", systemImage: "lock.shield")
                     }
                     .disabled(store.isBusy || store.pending != nil)
                 } header: {
@@ -45,13 +46,18 @@ struct SettingsScreen: View {
                 }
                 Section("执行引擎") {
                     CapabilityNotice()
-                    Text("隔离运行时集成与验收尚未完成，执行入口硬禁用；不会回退到宿主 Shell。")
+                    Text("官方 Codex app-server 协议适配开发中；本包仍使用 API 文本对话，尚不能在手机执行 Codex 命令。不会切到远程服务器代跑，也不会关闭文件确认。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section("Codex 开源来源") {
+                    Link("OpenAI / codex · Apache-2.0", destination: URL(string: "https://github.com/openai/codex")!)
+                    Text("以官方 app-server 为协议来源。界面重新实现为原生 iOS，非安卓项目移植；协议适配不等于本机引擎已接通。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("关于") {
                     LabeledContent("应用", value: "LocalAgent")
-                    Text("首版源码原型 · 非已构建、签名或验收的 IPA")
+                    Text("iOS 16+ 原生界面 · 非 OpenAI 官方 App")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -60,6 +66,9 @@ struct SettingsScreen: View {
                 }
             }
             .navigationTitle("设置")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("完成") { dismiss() } }
+            }
             .sheet(isPresented: $showsConnectionEditor) {
                 APIConnectionEditor()
                     .environmentObject(store)
@@ -167,7 +176,7 @@ private struct APIConnectionEditor: View {
                 initialized = true
             }
             .onDisappear { keyDraft = "" }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 if phase != .active { keyDraft = ""; confirmSave = false }
             }
         }

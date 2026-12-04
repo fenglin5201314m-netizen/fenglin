@@ -77,7 +77,7 @@ struct FileEditorScreen: View {
                         editorFocused = false
                         Task { await store.requestSave() }
                     } label: {
-                        Label("审阅并保存", systemImage: "checkmark.shield")
+                        Label("原件修改提案", systemImage: "checkmark.shield")
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -85,14 +85,14 @@ struct FileEditorScreen: View {
                 .padding()
                 .background(.bar)
             } else {
-                ContentUnavailableView("没有打开的文件", systemImage: "doc", description: Text("返回列表，选择一个可读取的文本文件。"))
+                NativeEmptyState(title: "没有打开的文件", systemImage: "doc", detail: "返回项目列表，选择一个文本文件。")
             }
         }
         .navigationTitle("暂存编辑")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .navigationBarLeading) {
                 Button {
                     if hasEdits { confirmLeave = true } else { dismiss() }
                 } label: {

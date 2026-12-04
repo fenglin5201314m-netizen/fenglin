@@ -6,6 +6,10 @@ import Darwin
 @MainActor
 final class AgentStore: ObservableObject {
     @Published var messages: [ChatMessage] = []
+    @Published private(set) var sessions: [ChatSessionSummary] = []
+    @Published private(set) var activeSessionID = UUID()
+    private var archive = ConversationArchive()
+    private var archiveWritable = true
     @Published var workspaces: [WorkspaceInfo] = []
     @Published var selectedWorkspaceID: UUID?
     @Published var files: [ProjectFile] = []
@@ -19,6 +23,7 @@ final class AgentStore: ObservableObject {
     @Published private var modelIsBusy = false
     @Published private(set) var isFileBusy = false
     var isBusy: Bool { modelIsBusy || isFileBusy }
+    var isReplying: Bool { modelIsBusy }
     private let fileReader = FileReadWorker()
     private var fileGeneration: UInt64 = 0
     private let broker = ApprovalBroker()
@@ -39,8 +44,31 @@ final class AgentStore: ObservableObject {
            let saved = try? JSONDecoder().decode([PersistedWorkspace].self, from: data) {
             grants = saved; workspaces = saved.map { WorkspaceInfo(id: $0.id, name: $0.name) }
         }
-        if let data = try? Data(contentsOf: storage.appendingPathComponent("chat.json")),
-           let history = try? JSONDecoder().decode([ChatMessage].self, from: data) { messages = history }
+        let archiveURL = storage.appendingPathComponent("conversations.json")
+        do {
+            if FileManager.default.fileExists(atPath: archiveURL.path) {
+                let attributes = try FileManager.default.attributesOfItem(atPath: archiveURL.path)
+                guard let bytes = attributes[.size] as? NSNumber,
+                      bytes.intValue <= ConversationArchive.maximumBytes else {
+                    throw AgentFailure.message("会话历史超过安全读取上限。")
+                }
+                archive = try JSONDecoder().decode(ConversationArchive.self, from: Data(contentsOf: archiveURL)).validated()
+            } else {
+                let legacyURL = storage.appendingPathComponent("chat.json")
+                if FileManager.default.fileExists(atPath: legacyURL.path) {
+                    let attributes = try FileManager.default.attributesOfItem(atPath: legacyURL.path)
+                    guard let bytes = attributes[.size] as? NSNumber,
+                          bytes.intValue <= ConversationArchive.maximumBytes else { throw AgentFailure.message("旧版历史超过读取上限。") }
+                    let legacy = try JSONDecoder().decode([ChatMessage].self, from: Data(contentsOf: legacyURL))
+                    archive = try ConversationArchive(legacyMessages: legacy).validated()
+                }
+            }
+        } catch {
+            archiveWritable = false
+            status = "历史读取失败，已停止自动保存以保护原记录。"
+        }
+        messages = archive.activeMessages
+        activeSessionID = archive.activeID; sessions = archive.summaries
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification,
             object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
@@ -58,11 +86,24 @@ final class AgentStore: ObservableObject {
         status = text; record(text)
     }
     private func fail(_ error: Error) { status = error.localizedDescription; record(status) }
-    private func persistHistory() {
+    @discardableResult
+    private func persistHistory() -> Bool {
+        guard archiveWritable else { status = "历史处于保护状态，未覆盖原记录。"; return false }
         do {
-            let data = try JSONEncoder().encode(messages)
-            try data.write(to: storage.appendingPathComponent("chat.json"), options: [.atomic, .completeFileProtection])
-        } catch { status = "历史保存失败，未记录响应正文或凭据。" }
+            var updated = archive
+            try updated.updateCurrent(messages)
+            try writeArchive(updated)
+            archive = updated; sessions = updated.summaries
+            return true
+        } catch { status = "历史保存失败，原记录保持不变。"; return false }
+    }
+    private func writeArchive(_ value: ConversationArchive) throws {
+        _ = try value.validated()
+        let data = try JSONEncoder().encode(value)
+        guard data.count <= ConversationArchive.maximumBytes else {
+            throw AgentFailure.message("会话历史达到保存上限。")
+        }
+        try data.write(to: storage.appendingPathComponent("conversations.json"), options: [.atomic, .completeFileProtection])
     }
     private func invalidatePending() { broker.invalidate(); pending = nil }
     func denyPending() { invalidatePending(); record("已取消文件改动，未写入原文件。") }
@@ -79,10 +120,34 @@ final class AgentStore: ObservableObject {
         } catch { fail(error) }
     }
     private func stopGeneration() {
+        let wasReplying = modelIsBusy
         responseTask?.cancel(); responseTask = nil; chatGeneration &+= 1; modelIsBusy = false
+        if wasReplying { _ = persistHistory() }
+    }
+    func stopReply() {
+        guard modelIsBusy else { return }
+        stopGeneration(); status = "已停止回复；已接收的部分保留在当前会话。"
     }
     func newChat() {
-        stopGeneration(); invalidatePending(); messages.removeAll(); persistHistory()
+        guard !isBusy, pending == nil, archiveWritable else { return }
+        guard persistHistory() else { return }
+        do {
+            var updated = archive
+            try updated.create(); try writeArchive(updated)
+            invalidatePending(); archive = updated
+            activeSessionID = updated.activeID; sessions = updated.summaries; messages = []
+            status = "新会话"
+        } catch { fail(error) }
+    }
+    func selectSession(_ id: UUID) {
+        guard !isBusy, pending == nil, archiveWritable, id != activeSessionID else { return }
+        guard persistHistory() else { return }
+        do {
+            var updated = archive; try updated.select(id); try writeArchive(updated)
+            invalidatePending(); archive = updated
+            activeSessionID = id; sessions = updated.summaries; messages = updated.activeMessages
+            status = "已打开本机会话。"
+        } catch { fail(error) }
     }
     func send(_ text: String) async {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,6 +157,7 @@ final class AgentStore: ObservableObject {
         guard context.reduce(0, { $0 + $1.content.utf8.count }) <= 512 * 1024 else {
             status = "当前会话超过 512 KiB，请新建会话。"; persistHistory(); return
         }
+        guard persistHistory() else { return }
         let assistant = ChatMessage(role: "assistant", content: "")
         messages.append(assistant); modelIsBusy = true; chatGeneration &+= 1
         let token = chatGeneration, targetEndpoint = endpoint, targetModel = model

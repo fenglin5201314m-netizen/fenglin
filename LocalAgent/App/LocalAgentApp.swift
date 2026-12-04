@@ -5,54 +5,144 @@ import UIKit
 @main
 @MainActor
 struct LocalAgentApp: App {
-    @StateObject private var store = AgentStore()
-
     var body: some Scene {
-        WindowGroup {
-            LocalAgentRootView()
-                .environmentObject(store)
-        }
+        WindowGroup { LocalAgentRootView() }
     }
 }
 
 @MainActor
 struct LocalAgentRootView: View {
-    @EnvironmentObject private var store: AgentStore
+    @StateObject private var store = AgentStore()
     @State private var didLoadSettings = false
+    @State private var sheet: RootSheet?
+    @State private var nextSheet: RootSheet?
+    @State private var isDismissingSheet = false
 
-    // Dismissing an approval is a denial, never an implicit commit.
-    private var approvalBinding: Binding<MutationApproval?> {
-        Binding(
-            get: { store.pending },
-            set: { value in
-                if value == nil, store.pending != nil {
-                    store.denyPending()
-                }
+    private enum RootSheet: Identifiable {
+        case sidebar, projects, settings, activity
+        case approval(MutationApproval)
+
+        var id: String {
+            switch self {
+            case .sidebar: return "sidebar"
+            case .projects: return "projects"
+            case .settings: return "settings"
+            case .activity: return "activity"
+            case .approval(let approval): return "approval-\(approval.id)"
             }
-        )
+        }
+    }
+
+    // Any dismissal of a live approval is a denial, never an implicit commit.
+    private var approvalBinding: Binding<MutationApproval?> {
+        Binding(get: { store.pending }, set: { value in
+            if value == nil, store.pending != nil { store.denyPending() }
+        })
+    }
+
+    private var sheetBinding: Binding<RootSheet?> {
+        Binding(get: { sheet }, set: { value in
+            if value == nil {
+                if case .approval(let approval) = sheet,
+                   store.pending?.id == approval.id {
+                    approvalBinding.wrappedValue = nil
+                }
+                isDismissingSheet = true
+            }
+            sheet = value
+        })
     }
 
     var body: some View {
-        TabView {
-            ChatScreen()
-                .tabItem { Label("聊天", systemImage: "bubble.left.and.bubble.right") }
-            FilesScreen()
-                .tabItem { Label("文件", systemImage: "folder") }
-            ActivityScreen()
-                .tabItem { Label("活动", systemImage: "clock.arrow.circlepath") }
-            SettingsScreen()
-                .tabItem { Label("设置", systemImage: "gearshape") }
-        }
-        .tint(.indigo)
-        .sheet(item: approvalBinding) { approval in
-            MutationApprovalScreen(approval: approval)
+        ChatScreen(
+            onOpenSidebar: { present(.sidebar) },
+            onOpenProjects: { present(.projects) },
+            onOpenSettings: { present(.settings) },
+            onOpenActivity: { present(.activity) }
+        )
+        .environmentObject(store)
+        .tint(Color.primary)
+        .sheet(item: sheetBinding, onDismiss: didDismissSheet) { destination in
+            sheetContent(destination)
                 .environmentObject(store)
-                .interactiveDismissDisabled()
+                .tint(Color.primary)
+                .presentationDragIndicator(.visible)
         }
+        .onChange(of: store.pending?.id) { _ in routePendingApproval() }
         .task {
             guard !didLoadSettings else { return }
             didLoadSettings = true
             store.loadSettings()
+            routePendingApproval()
+        }
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ destination: RootSheet) -> some View {
+        switch destination {
+        case .sidebar:
+            NativeSidebar(
+                onClose: closeSheet,
+                onOpenProjects: { present(.projects) },
+                onOpenSettings: { present(.settings) },
+                onOpenActivity: { present(.activity) }
+            )
+        case .projects: FilesScreen()
+        case .settings: SettingsScreen()
+        case .activity: ActivityScreen()
+        case .approval(let approval):
+            MutationApprovalScreen(approval: approval)
+                .interactiveDismissDisabled()
+        }
+    }
+
+    private func present(_ destination: RootSheet) {
+        guard store.pending == nil else {
+            routePendingApproval()
+            return
+        }
+        guard sheet != nil || isDismissingSheet else {
+            sheet = destination
+            return
+        }
+        // Wait for the current presentation to finish closing before opening another.
+        nextSheet = destination
+        if sheet != nil { closeSheet() }
+    }
+
+    private func closeSheet() {
+        guard sheet != nil else { return }
+        if case .approval(let approval) = sheet, store.pending?.id == approval.id {
+            approvalBinding.wrappedValue = nil
+        }
+        isDismissingSheet = true
+        sheet = nil
+    }
+
+    private func didDismissSheet() {
+        isDismissingSheet = false
+        if let approval = store.pending {
+            nextSheet = nil
+            sheet = .approval(approval)
+        } else if let destination = nextSheet {
+            nextSheet = nil
+            sheet = destination
+        }
+    }
+
+    private func routePendingApproval() {
+        if let approval = store.pending {
+            nextSheet = nil
+            if case .approval(let shown) = sheet, shown.id == approval.id { return }
+            if sheet != nil {
+                // In particular, close the files sheet before presenting trusted approval.
+                isDismissingSheet = true
+                sheet = nil
+            } else if !isDismissingSheet {
+                sheet = .approval(approval)
+            }
+        } else if case .approval = sheet {
+            closeSheet()
         }
     }
 }
@@ -65,10 +155,10 @@ struct CapabilityNotice: View {
             Image(systemName: "terminal")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Shell · NOT READY")
+                Text("Codex 引擎待接入")
                     .font(.caption.weight(.semibold))
                 if !compact {
-                    Text("此版本没有可用的 Shell 执行能力，不会运行终端命令，也不会生成虚构的命令输出。")
+                    Text("当前可使用你配置的 API 服务对话，尚未接入 Codex 引擎或本机命令执行能力。不会运行终端命令，也不会生成虚构的执行结果。LocalAgent 不是 OpenAI 官方应用。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

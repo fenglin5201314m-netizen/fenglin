@@ -5,6 +5,7 @@ import UIKit
 @MainActor
 struct FilesScreen: View {
     @EnvironmentObject private var store: AgentStore
+    @Environment(\.dismiss) private var dismiss
     @State private var showsFolderPicker = false
     @State private var showsEditor = false
 
@@ -25,24 +26,27 @@ struct FilesScreen: View {
                 workspaceHeader
                 StoreStatusView()
                 if store.selectedWorkspaceID == nil {
-                    ContentUnavailableView {
-                        Label("尚未选择工作目录", systemImage: "folder.badge.plus")
-                    } description: {
-                        Text("仅访问你在系统文件选择器中明确授予的目录。选择目录不会自动上传文件。")
-                    } actions: {
+                    VStack {
+                        NativeEmptyState(title: "选择项目文件夹", systemImage: "folder.badge.plus",
+                            detail: "只读取你授权的文件夹，不会自动上传。")
                         Button("选择文件夹") { showsFolderPicker = true }
                             .buttonStyle(.borderedProminent)
                             .disabled(store.isBusy || store.pending != nil)
+                            .padding(.bottom, 28)
                     }
                 } else if store.files.isEmpty {
-                    ContentUnavailableView("目录中没有可显示的文件", systemImage: "folder", description: Text("可重新选择工作目录以刷新快照。文件访问错误会显示在状态和活动中。"))
+                    NativeEmptyState(title: "这里还没有文件", systemImage: "folder", detail: "选择其他文件夹，或点刷新重新读取。")
                 } else {
                     fileList
                 }
             }
             .navigationTitle("文件")
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("完成") { dismiss() }
+                        .disabled(store.pending != nil)
+                }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         guard let id = store.selectedWorkspaceID else { return }
                         Task { await store.selectWorkspace(id) }
@@ -85,8 +89,8 @@ struct FilesScreen: View {
                         }
                     }
                 }
-                Button("添加文件夹…", systemImage: "folder.badge.plus") {
-                    showsFolderPicker = true
+                Button { showsFolderPicker = true } label: {
+                    Label("添加文件夹…", systemImage: "folder.badge.plus")
                 }
             } label: {
                 HStack {

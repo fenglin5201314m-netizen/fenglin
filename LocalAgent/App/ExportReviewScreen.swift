@@ -79,7 +79,7 @@ struct ExportReviewScreen: View {
                 }
                 acknowledged = false
             }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 if phase != .active { acknowledged = false }
             }
         }
