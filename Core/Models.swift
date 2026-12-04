@@ -1,6 +1,6 @@
 import Foundation
 
-struct ChatMessage: Identifiable, Codable {
+struct ChatMessage: Identifiable, Codable, Sendable {
     var id = UUID()
     var role: String
     var content: String
@@ -9,7 +9,7 @@ struct WorkspaceInfo: Identifiable, Codable {
     var id: UUID
     var name: String
 }
-struct ProjectFile: Identifiable {
+struct ProjectFile: Identifiable, Sendable {
     var id: String { relativePath }
     var relativePath: String
     var isDirectory: Bool
@@ -26,12 +26,12 @@ struct MutationApproval: Identifiable {
     let beforePreview: String
     let afterPreview: String
 }
-struct PersistedWorkspace: Codable {
+struct PersistedWorkspace: Codable, Sendable {
     var id: UUID
     var name: String
     var bookmark: Data
 }
-enum AgentFailure: LocalizedError {
+enum AgentFailure: LocalizedError, Sendable {
     case message(String)
     var errorDescription: String? {
         switch self { case .message(let value): return value }

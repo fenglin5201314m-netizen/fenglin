@@ -22,3 +22,9 @@
 - 本机运行时的 mount、realfs、offload、fd/mmap/hardlink 隔离；当前完全未接入，不能称已完成这些隔离测试。
 
 C 状态机仅证明一次性凭据的逻辑，不证明人类点击身份；可信 UI 和工具路由隔离仍是必要条件。NSFileCoordinator 不是任意 POSIX 写入者的安全锁。
+
+## 0.1.1 继续开发
+
+- 文件读取/书签恢复/只读协调移入 FileReadWorker actor，无写入探针，返回普通 Sendable 值。枚举扫描最多5000/返回1000，取消和旧 generation 结果拒绝。仍需 Apple SDK 编译和 File Provider 实测。
+- 增加人工另存副本流程：审阅冻结 before/after 和 SHA256，再点按钮显示系统 FileExporter，用户选择目标/保存/必要时覆盖。此操作不自动写原路径，系统选择覆盖可变更目标；没有称其为已验收的原件事务。
+- 导出不注册模型工具，不提供模型审批入口，Shell与自动原件提交仍禁用。

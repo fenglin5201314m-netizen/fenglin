@@ -9,6 +9,8 @@ struct FileEditorScreen: View {
     @State private var initialText = ""
     @State private var capturedInitialText = false
     @State private var confirmLeave = false
+    @State private var exportReview: ExportReview?
+    @State private var exportError = ""
     @FocusState private var editorFocused: Bool
 
     private var hasEdits: Bool { capturedInitialText && store.editorText != initialText }
@@ -38,7 +40,30 @@ struct FileEditorScreen: View {
                     .disabled(store.isBusy || store.pending != nil)
                     .accessibilityLabel("文件暂存副本文本")
                     .padding(.horizontal, 8)
+                if !exportError.isEmpty {
+                    Text(exportError).font(.caption).foregroundStyle(.red).padding(.horizontal)
+                }
                 StoreStatusView()
+                Button {
+                    guard let id = store.selectedWorkspaceID, !store.isBusy,
+                          store.pending == nil, capturedInitialText else { return }
+                    editorFocused = false
+                    do {
+                        let document = try ExportDocument(data: Data(store.editorText.utf8))
+                        let originalName = URL(fileURLWithPath: file.relativePath).lastPathComponent
+                        let name = originalName.isEmpty ? "edited-copy.txt" : "edited-" + originalName
+                        exportReview = ExportReview(workspaceID: id,
+                            relativePath: file.relativePath, before: initialText,
+                            after: store.editorText, document: document, filename: name)
+                        exportError = ""
+                    } catch { exportError = "无法准备导出内容；单文件上限 2 MiB。" }
+                } label: {
+                    Label("审阅并另存副本…", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(store.isBusy || store.pending != nil)
+                .padding(.horizontal)
                 Divider()
                 HStack {
                     Button(role: .destructive) {
@@ -85,6 +110,9 @@ struct FileEditorScreen: View {
             Button("继续编辑", role: .cancel) {}
         } message: {
             Text("离开不会保存或批准任何操作。重新打开文件可能替换当前暂存内容；如需保留修改，请先审阅并保存。")
+        }
+        .sheet(item: $exportReview) { review in
+            ExportReviewScreen(review: review).environmentObject(store)
         }
         .onAppear {
             guard !capturedInitialText else { return }

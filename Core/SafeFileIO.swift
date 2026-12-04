@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import Darwin
 
-struct FileRevision: Equatable {
+struct FileRevision: Equatable, Sendable {
     let device: UInt64
     let inode: UInt64
     let count: Int
@@ -10,7 +10,7 @@ struct FileRevision: Equatable {
     let modifiedNanos: Int64
     let hash: String
 }
-struct ReadVersion {
+struct ReadVersion: Sendable {
     let data: Data
     let revision: FileRevision
 }
@@ -57,7 +57,7 @@ enum SafeFileIO {
         defer { Darwin.close(fd) }
         var first = stat()
         guard fstat(fd, &first) == 0, (first.st_mode & S_IFMT) == S_IFREG,
-              first.st_nlink == 1, first.st_size >= 0, first.st_size <= maxBytes else {
+              first.st_nlink == 1, first.st_size >= 0, first.st_size <= Int64(maxBytes) else {
             throw AgentFailure.message("只支持不含硬链接的普通文件，单文件上限 2 MiB。")
         }
         var data = Data(); var chunk = [UInt8](repeating: 0, count: 16384)

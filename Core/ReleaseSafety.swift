@@ -3,5 +3,5 @@
 enum ReleaseSafety {
     static let originalCommitsQualified = false
     static let isolatedGuestQualified = false
-    static let buildLabel = "0.1.0-source-prototype"
+    static let buildLabel = "0.1.1-source-prototype"
 }

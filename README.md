@@ -1,4 +1,4 @@
-# LocalAgent — 0.1.0 源码原型
+# LocalAgent — 0.1.1 源码原型
 
 **这是开发中的 iOS 源码工程，不是已经构建、签名或验收的 IPA，也不是完整 Minis/Codex。**
 
@@ -11,17 +11,19 @@
 - 聊天历史与文件夹书签保存在 App 私有 Application Support。
 - 系统文件夹选择器、security-scoped bookmark、读取授权文件；UTF-8 文本上限 2 MiB，列表上限 1000 项。
 - 内存中编辑提案、修改前后预览、独立确认页、默认拒绝。
+- 新增只读 FileReadWorker actor，文件夹协调、枚举和文件读取不再占用主 actor；旧结果以 generation 和前台状态拒绝。
+- 新增“审阅并另存副本”：冻结内容后由 SwiftUI FileExporter 显示 iOS 文件面板，用户自行选择目标并保存。默认新文件名带 edited- 前缀；若用户明确选择覆盖，系统可能替换所选目标。
 - C 生产核心：路径 UTF-8/组件校验、确认过期、拒绝、一次性消费、请求/工作区/内容绑定、禁止重放。
 - `workflow_dispatch` 手动 GitHub macOS 构建流程，无证书、不登录 Apple ID。
 
 ## 本快照明确不具备
 
 1. **本机 Shell/Python/Node/Git/Codex 引擎未接入**。`UnavailableRuntime` 始终拒绝，不回退到宿主 Shell，也不虚构输出。
-2. **原文件修改/删除尚未实现可发布事务**。`SafeFileIO.commit` 总是抛错；即使确认也不写入。未合格的 rename/回滚试验实现已移除，不能仅翻转常量启用。
+2. **自动原文件修改/删除尚未实现可发布事务**。`SafeFileIO.commit` 总是抛错；即使确认也不写入。未合格的 rename/回滚试验实现已移除，不能仅翻转常量启用。手动 FileExporter 是另存操作，不冒充自动事务；它不会自动选择原文件，也不取得原件写入路径。
 3. 尚无模型自动调用工具的执行循环；当前模型请求不注册工具，收到 tool_calls 拒绝。
 4. 尚未执行 Swift/Apple SDK 编译、iOS 文件提供者测试、Keychain/SSE 真机验收或 IPA 安装。
 5. 未实现用户文件移动/重命名/目录删除、批量提交、恢复日志、文件权限/ACL/扩展属性保持、File Provider 并发冲突恢复。
-6. 文件读取与协调目前仍在主 actor，可能阻塞界面，需要独立 I/O worker 后再做性能验收。
+6. 文件读取已迁入独立 actor；系统提供者阻塞、取消、背景切换等行为尚未真机验收。App 私有历史/授权 JSON 的小量持久化仍在主 actor。
 7. 本机模型推理不包含在内；模型请求发送到用户配置的 HTTPS 服务。不会自动上传授权文件。
 
 ## 已执行的测试（当前 Alpine Linux）
@@ -44,7 +46,7 @@ python3 Tests/test_security.py
 1. 打开仓库 → Actions → `Build LocalAgent Source Prototype` → `Run workflow`。
 2. Linux job 编译并测试权限核心。
 3. macOS job 用 XcodeGen 生成工程，使用现有 Xcode 为真实 iPhone 构建，不使用签名凭据。
-4. 成功才会生成 `LocalAgent-source-prototype-UNSIGNED.ipa`；失败时查看同一 artifact 的 `xcodebuild.log`。本次尚未在 GitHub 运行，首轮真实构建可能暴露待修编译错误。
+4. 成功才会生成 `LocalAgent-source-prototype-UNSIGNED.ipa`；失败时查看同一 artifact 的 `xcodebuild.log`。已在 GitHub 启动首轮：47368067296；Linux security-core 通过，macos-15 尚在排队，尚未得到 Xcode 结果。新源码需要后续实际构建；首轮可能暴露待修编译错误。
 5. **UNSIGNED IPA 不能直接安装**，还需要合法证书/描述文件和兼容的重签安装流程；不提供特殊 entitlement，不要求越狱/JIT。
 
 工作流只手动触发、仓库内容只读权限，不访问 Apple/模型密钥。GitHub macOS runner 消耗 Actions 额度，私有仓库受套餐分钟数/预算限制；不要为了本项目打开付费超额消费。

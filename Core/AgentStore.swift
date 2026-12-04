@@ -16,7 +16,11 @@ final class AgentStore: ObservableObject {
     @Published var endpoint = "https://api.openai.com/v1"
     @Published var model = ""
     @Published var status = "源码原型：本机执行引擎未启用"
-    @Published var isBusy = false
+    @Published private var modelIsBusy = false
+    @Published private(set) var isFileBusy = false
+    var isBusy: Bool { modelIsBusy || isFileBusy }
+    private let fileReader = FileReadWorker()
+    private var fileGeneration: UInt64 = 0
     private let broker = ApprovalBroker()
     private var grants: [PersistedWorkspace] = []
     private var openedVersion: ReadVersion?
@@ -39,12 +43,19 @@ final class AgentStore: ObservableObject {
            let history = try? JSONDecoder().decode([ChatMessage].self, from: data) { messages = history }
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification,
             object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.invalidatePending(); self?.stopGeneration() }
+                Task { @MainActor in
+                    self?.invalidatePending(); self?.stopGeneration()
+                    self?.fileGeneration &+= 1; self?.isFileBusy = false
+                }
             }
     }
     private func record(_ text: String) {
         activities.insert(ActivityEntry(text: text), at: 0)
         if activities.count > 200 { activities.removeLast(activities.count - 200) }
+    }
+    func recordExportResult(success: Bool) {
+        let text = success ? "系统报告导出目标已保存；若你在文件面板选择覆盖，所选目标可能已替换。" : "系统未报告副本导出成功；未自动重试。"
+        status = text; record(text)
     }
     private func fail(_ error: Error) { status = error.localizedDescription; record(status) }
     private func persistHistory() {
@@ -68,7 +79,7 @@ final class AgentStore: ObservableObject {
         } catch { fail(error) }
     }
     private func stopGeneration() {
-        responseTask?.cancel(); responseTask = nil; chatGeneration &+= 1; isBusy = false
+        responseTask?.cancel(); responseTask = nil; chatGeneration &+= 1; modelIsBusy = false
     }
     func newChat() {
         stopGeneration(); invalidatePending(); messages.removeAll(); persistHistory()
@@ -82,7 +93,7 @@ final class AgentStore: ObservableObject {
             status = "当前会话超过 512 KiB，请新建会话。"; persistHistory(); return
         }
         let assistant = ChatMessage(role: "assistant", content: "")
-        messages.append(assistant); isBusy = true; chatGeneration &+= 1
+        messages.append(assistant); modelIsBusy = true; chatGeneration &+= 1
         let token = chatGeneration, targetEndpoint = endpoint, targetModel = model
         responseTask = Task { [weak self] in
             guard let self else { return }
@@ -96,91 +107,86 @@ final class AgentStore: ObservableObject {
             } catch {
                 if self.chatGeneration == token { self.fail(error) }
             }
-            if self.chatGeneration == token { self.isBusy = false; self.persistHistory(); self.responseTask = nil }
+            if self.chatGeneration == token { self.modelIsBusy = false; self.persistHistory(); self.responseTask = nil }
         }
         await responseTask?.value
     }
-    private func withGrant<T>(_ id: UUID, _ operation: (URL) throws -> T) throws -> T {
-        guard let grant = grants.first(where: { $0.id == id }) else { throw AgentFailure.message("请先授权项目文件夹。") }
-        var stale = false
-        let url = try URL(resolvingBookmarkData: grant.bookmark, options: [.withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale)
-        guard !stale else { throw AgentFailure.message("文件夹授权已失效，请重新选择；未尝试扩大权限。") }
-        guard url.startAccessingSecurityScopedResource() else { throw AgentFailure.message("无法取得文件夹访问权限，请重新授权。") }
-        defer { url.stopAccessingSecurityScopedResource() }
-        return try operation(url)
-    }
-    private func coordinated<T>(root: URL, write: Bool, _ operation: (URL) throws -> T) throws -> T {
-        var coordinationError: NSError?
-        var result: Result<T, Error>?
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        if write {
-            coordinator.coordinate(writingItemAt: root, options: [], error: &coordinationError) { result = Result { try operation($0) } }
-        } else {
-            coordinator.coordinate(readingItemAt: root, options: [], error: &coordinationError) { result = Result { try operation($0) } }
+    private func requireGrant(_ id: UUID) throws -> PersistedWorkspace {
+        guard let grant = grants.first(where: { $0.id == id }) else {
+            throw AgentFailure.message("请先授权项目文件夹。")
         }
-        if let coordinationError { throw coordinationError }
-        guard let result else { throw AgentFailure.message("文件提供程序没有授予协调访问。") }
-        return try result.get()
+        return grant
+    }
+    private func beginRead() -> UInt64 {
+        fileGeneration &+= 1; isFileBusy = true
+        return fileGeneration
     }
     func importFolder(_ url: URL) async {
+        guard !isBusy, pending == nil else { return }
         invalidatePending()
-        guard url.startAccessingSecurityScopedResource() else { status = "无法访问所选文件夹。"; return }
-        defer { url.stopAccessingSecurityScopedResource() }
+        let token = beginRead()
         do {
-            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values.isDirectory == true, values.isSymbolicLink != true else { throw AgentFailure.message("请选择真实文件夹，不支持符号链接。") }
-            let bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
-            let grant = PersistedWorkspace(id: UUID(), name: url.lastPathComponent, bookmark: bookmark)
-            grants.append(grant)
-            try JSONEncoder().encode(grants).write(to: storage.appendingPathComponent("grants.json"), options: [.atomic, .completeFileProtection])
+            let grant = try await fileReader.makeGrant(url: url)
+            guard token == fileGeneration else { return }
+            guard UIApplication.shared.applicationState == .active else { isFileBusy = false; return }
+            var updated = grants; updated.append(grant)
+            try JSONEncoder().encode(updated).write(to: storage.appendingPathComponent("grants.json"), options: [.atomic, .completeFileProtection])
+            grants = updated
             workspaces = grants.map { WorkspaceInfo(id: $0.id, name: $0.name) }
-            record("已授权读取文件夹；写入仍必须逐次确认。")
+            isFileBusy = false
+            record("已授权读取文件夹；没有探测写入或自动上传文件。")
             await selectWorkspace(grant.id)
-        } catch { fail(error) }
+        } catch {
+            guard token == fileGeneration else { return }
+            isFileBusy = false; fail(error)
+        }
     }
     func selectWorkspace(_ id: UUID) async {
-        invalidatePending(); selectedWorkspaceID = id; selectedFile = nil; openedVersion = nil; editorText = ""
+        guard !isBusy, pending == nil else { return }
+        invalidatePending(); selectedWorkspaceID = id; selectedFile = nil; openedVersion = nil; editorText = ""; files = []
+        let token = beginRead()
+        defer { if token == fileGeneration { isFileBusy = false } }
         do {
-            files = try withGrant(id) { root in try coordinated(root: root, write: false) { root in
-                let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
-                guard let list = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsPackageDescendants, .skipsHiddenFiles]) else { throw AgentFailure.message("无法枚举文件夹。") }
-                var output: [ProjectFile] = []
-                while let url = list.nextObject() as? URL {
-                    let info = try url.resourceValues(forKeys: keys)
-                    if info.isSymbolicLink == true { list.skipDescendants(); continue }
-                    let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-                    guard url.path.hasPrefix(prefix) else { list.skipDescendants(); continue }
-                    let path = String(url.path.dropFirst(prefix.count))
-                    _ = try SafeFileIO.components(path)
-                    output.append(ProjectFile(relativePath: path, isDirectory: info.isDirectory == true))
-                    if output.count >= 1000 { break }
-                }
-                return output.sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
-            }}
+            let grant = try requireGrant(id)
+            let items = try await fileReader.list(grant: grant)
+            guard token == fileGeneration, selectedWorkspaceID == id,
+                  UIApplication.shared.applicationState == .active else { return }
+            files = items
             status = "项目读取完成（最多显示 1000 项）；没有自动上传文件。"
-        } catch { files = []; fail(error) }
+        } catch { if token == fileGeneration { files = []; fail(error) } }
     }
     func openFile(_ file: ProjectFile) async {
+        guard !isBusy, pending == nil, !file.isDirectory, let id = selectedWorkspaceID else { return }
         invalidatePending(); openedVersion = nil; selectedFile = nil; editorText = ""
-        guard !file.isDirectory, let id = selectedWorkspaceID else { return }
+        let token = beginRead()
+        defer { if token == fileGeneration { isFileBusy = false } }
         do {
-            let version = try withGrant(id) { root in try coordinated(root: root, write: false) { try SafeFileIO.read(root: $0, path: file.relativePath) } }
+            let grant = try requireGrant(id)
+            let version = try await fileReader.read(grant: grant, path: file.relativePath)
+            guard token == fileGeneration, selectedWorkspaceID == id,
+                  UIApplication.shared.applicationState == .active else { return }
             guard let text = String(data: version.data, encoding: .utf8) else { throw AgentFailure.message("当前编辑器仅支持 UTF-8 文本文件。") }
             openedVersion = version; selectedFile = file; editorText = text
-        } catch { fail(error) }
+        } catch { if token == fileGeneration { fail(error) } }
     }
     func requestSave() async {
+        guard !isBusy, pending == nil, UIApplication.shared.applicationState == .active else { return }
         guard let id = selectedWorkspaceID, let file = selectedFile, let original = openedVersion else { return }
         do { pending = try broker.prepare(workspaceID: id, path: file.relativePath, original: original, replacement: Data(editorText.utf8)) }
         catch { fail(error) }
     }
     func requestDelete(_ file: ProjectFile) async {
+        guard !isBusy, pending == nil, !file.isDirectory, let id = selectedWorkspaceID else { return }
         invalidatePending()
-        guard !file.isDirectory, let id = selectedWorkspaceID else { status = "首版不支持目录删除。"; return }
+        let token = beginRead()
+        defer { if token == fileGeneration { isFileBusy = false } }
         do {
-            let original = try withGrant(id) { root in try coordinated(root: root, write: false) { try SafeFileIO.read(root: $0, path: file.relativePath) } }
+            let grant = try requireGrant(id)
+            let original = try await fileReader.read(grant: grant, path: file.relativePath)
+            guard token == fileGeneration, selectedWorkspaceID == id,
+                  UIApplication.shared.applicationState == .active else { return }
             pending = try broker.prepare(workspaceID: id, path: file.relativePath, original: original, replacement: nil)
-        } catch { fail(error) }
+        } catch { if token == fileGeneration { fail(error) } }
     }
     func approvePending(requestID: UUID, workspaceID: UUID) async {
         guard let request = pending, request.id == requestID, request.workspaceID == workspaceID,
@@ -190,11 +196,9 @@ final class AgentStore: ObservableObject {
         pending = nil
         do {
             let operation = try broker.consumeExplicitApproval(requestID: request.id, workspaceID: id)
-            try withGrant(id) { root in try coordinated(root: root, write: true) {
-                try SafeFileIO.commit(root: $0, path: operation.path, expected: operation.expected, replacement: operation.replacement)
-            }}
-            record("已执行一次明确批准的\(request.kind)：\(request.relativePath)")
-            await selectWorkspace(id)
+            _ = operation
+            // No writable scope or filesystem call: transaction backend is not qualified.
+            throw AgentFailure.message("原文件提交尚未验收，本构建只预览提案；可在编辑器中手动导出副本。")
         } catch { broker.invalidate(); fail(error) }
     }
 }
