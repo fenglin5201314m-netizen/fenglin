@@ -14,7 +14,7 @@ final class NativeFlowTests: XCTestCase {
     func testNativeHomeSidebarAndSettings() throws {
         XCTAssertTrue(app.staticTexts["今天想构建什么？"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields["消息草稿"].exists || app.textViews["消息草稿"].exists)
-        XCTAssertTrue(app.staticTexts["API 对话 · Codex 引擎待接入"].exists)
+        XCTAssertTrue(app.buttons["API 对话 · Codex 引擎待接入"].exists)
         capture("01-native-home-light")
 
         app.buttons["打开对话与项目"].tap()

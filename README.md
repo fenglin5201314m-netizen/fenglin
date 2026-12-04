@@ -1,75 +1,69 @@
-# LocalAgent — 0.1.1 源码原型
+# LocalAgent 0.2.0 — iOS 16 原生会话版
 
-**这是开发中的 iOS 源码工程，不是已经构建、签名或验收的 IPA，也不是完整 Minis/Codex。**
+最低部署目标 **iOS 16.0**。这是独立开发中的原生 iOS App，不是 OpenAI 官方应用，也不是完整 Codex 已移植。用户明确选择以 [openai/codex](https://github.com/openai/codex) 为功能和协议来源，不采用安卓项目。
 
-用户目标：普通签名、手机本机工具执行，授权目录可读取，但修改/覆盖/删除/移动/重命名原文件必须逐次明确批准。当前快照优先建立权限边界；尚未完成的执行和原件提交能力默认拒绝，不以关闭安全功能来换取可运行。
+## 新版界面
 
-## 当前写出的模块
+- 打开就是对话主页，取消旧四标签首页；自适应浅/深色、底部圆角输入区、模型和项目菜单。
+- 侧栏提供最近会话、项目与文件、设置和活动；每个辅助页有明确完成按钮。
+- 真实多会话保存/切换，保留旧 `chat.json` 迁移副本，不自动删除历史。停止回复保留已接收部分。
+- 代码围栏使用纯文本等宽渲染，消息仅在用户点击后复制；不把模型文本渲染成可执行网页。
+- 首页小字注明“API 对话 · Codex 引擎待接入”，详细安全说明不再铺满首页。选项目不会自动上传文件。
 
-- SwiftUI 聊天、文件、活动、设置四页。
-- HTTPS OpenAI-compatible `/chat/completions` SSE 文本流；不跟随重定向。密钥仅存 Keychain，界面不回读旧值。
-- 聊天历史与文件夹书签保存在 App 私有 Application Support。
-- 系统文件夹选择器、security-scoped bookmark、读取授权文件；UTF-8 文本上限 2 MiB，列表上限 1000 项。
-- 内存中编辑提案、修改前后预览、独立确认页、默认拒绝。
-- 新增只读 FileReadWorker actor，文件夹协调、枚举和文件读取不再占用主 actor；旧结果以 generation 和前台状态拒绝。
-- 新增“审阅并另存副本”：冻结内容后由 SwiftUI FileExporter 显示 iOS 文件面板，用户自行选择目标并保存。默认新文件名带 edited- 前缀；若用户明确选择覆盖，系统可能替换所选目标。
-- C 生产核心：路径 UTF-8/组件校验、确认过期、拒绝、一次性消费、请求/工作区/内容绑定、禁止重放。
-- `workflow_dispatch` 手动 GitHub macOS 构建流程，无证书、不登录 Apple ID。
+## 官方 Codex 适配的准确范围
 
-## 本快照明确不具备
+`Core/CodexProtocol.swift` 使用 Codex0.174.0 官方 schema 定义 app-server stdio 消息，包含：
 
-1. **本机 Shell/Python/Node/Git/Codex 引擎未接入**。`UnavailableRuntime` 始终拒绝，不回退到宿主 Shell，也不虚构输出。
-2. **自动原文件修改/删除尚未实现可发布事务**。`SafeFileIO.commit` 总是抛错；即使确认也不写入。未合格的 rename/回滚试验实现已移除，不能仅翻转常量启用。手动 FileExporter 是另存操作，不冒充自动事务；它不会自动选择原文件，也不取得原件写入路径。
-3. 尚无模型自动调用工具的执行循环；当前模型请求不注册工具，收到 tool_calls 拒绝。
-4. 尚未执行 Swift/Apple SDK 编译、iOS 文件提供者测试、Keychain/SSE 真机验收或 IPA 安装。
-5. 未实现用户文件移动/重命名/目录删除、批量提交、恢复日志、文件权限/ACL/扩展属性保持、File Provider 并发冲突恢复。
-6. 文件读取已迁入独立 actor；系统提供者阻塞、取消、背景切换等行为尚未真机验收。App 私有历史/授权 JSON 的小量持久化仍在主 actor。
-7. 本机模型推理不包含在内；模型请求发送到用户配置的 HTTPS 服务。不会自动上传授权文件。
+- initialize/initialized；thread/start/list/resume；turn/start/interrupt。
+- request/response/notification/error 分类，UTF-8 按字节有界输入，行上限256KiB、输入累计8MiB。
+- 只读 sandbox 默认，approvalPolicy 为untrusted/on-request；命令/文件审批当前只有单次拒绝，不提供允许全部。
+- 独立 Swift 协议测试151项通过；协议构造不代表引擎已经接通。
 
-## 已执行的测试（当前 Alpine Linux）
+**当前发送消息仍调用用户配置的 HTTPS Chat Completions 服务，不是 Codex thread。IPA 中没有 Linux/Codex 执行引擎，没有 MCP/插件/skills 或 ChatGPT 登录；不能用协议测试冒充完整官方功能通过。** 具体映射见 `Reports/CODEX_FUNCTION_MAP.md`。
 
-```sh
-mkdir -p Build
-cc -std=c11 -Wall -Wextra -Werror -ICore Core/ApprovalGate.c Tests/test_gate.c -o Build/test-gate
-./Build/test-gate
-python3 Tests/test_security.py
-```
+## 文件安全规则
 
-结果：76 条 C 断言通过；GCC/Clang 编译实际生产 C 核心后，504022 条随机状态/路径与源码合同断言通过。`Reports/security-results.json` 为本次结果。
+- 通过系统目录选择器授权，持久书签；独立actor只读枚举/读取，不做写入探测、不自动上传。
+- UTF-8文本编辑上限2MiB，列表返回最多1000条，枚举扫描最多5000项；拒绝符号链接/特殊文件和路径逃逸。
+- 修改/删除原件提案必须经过独立确认，凭据绑定请求/工作区/内容、两分钟过期、一次消费。拒绝/关闭/失活不批准。
+- **自动原件修改和删除仍硬禁用**。没有可通过翻转布尔值启用的旧rename试验事务。
+- “审阅并另存副本”冻结内容后调用系统FileExporter，用户自行选目标/保存；默认edited-文件名。如果用户主动选择覆盖，系统可能替换目标。它不是自动原件提交事务。
+- Shell/Python/Node/Git等任意执行尚未接入；不会关闭安全模式、回退到宿主命令执行或远程服务器代跑。
 
-**这不代表 Swift 编译、Apple ABI、UIKit 操作、原文件事务或执行引擎通过。**
+## 构建与测试证据
 
-## GitHub Actions 构建
+首轮iOS16构建 https://github.com/fenglin5201314m-netizen/fenglin/actions/runs/47381281254 已成功：Xcode16.4/SDK18.5，arm64 iOS16 target，版本0.2.0(3)。
 
-将本目录内容放在仓库根目录，确保 `.github/workflows/ios-build.yml`、`Core/`、`LocalAgent/App/`、`Tests/`、`project.yml` 均存在；不要在根目录额外包一层 `LocalAgent/`。
+- 实际生产C：76断言；GCC/Clang随机状态/路径504022断言。
+- iOS16源码合同54项（只作源码检查，不能替代SDK编译）。
+- Swift会话存储15断言；官方Codex协议151项。
+- 新增XCUITest实际启动模拟器并检查主页/侧栏/设置/项目/会话，收集原生截图；以相应Actions任务结果为准，不预先宣称通过。
 
-1. 打开仓库 → Actions → `Build LocalAgent Source Prototype` → `Run workflow`。
-2. Linux job 编译并测试权限核心。
-3. macOS job 用 XcodeGen 生成工程，使用现有 Xcode 为真实 iPhone 构建，不使用签名凭据。
-4. 成功才会生成 `LocalAgent-source-prototype-UNSIGNED.ipa`；失败时查看同一 artifact 的 `xcodebuild.log`。已在 GitHub 启动首轮：47368067296；Linux security-core 通过，macos-15 尚在排队，尚未得到 Xcode 结果。新源码需要后续实际构建；首轮可能暴露待修编译错误。
-5. **UNSIGNED IPA 不能直接安装**，还需要合法证书/描述文件和兼容的重签安装流程；不提供特殊 entitlement，不要求越狱/JIT。
+**iOS16最低目标编译不等于已在真实iOS16设备验收。** 文件提供者、Keychain、真实模型SSE、旋转/键盘/后台、安全提交和重签安装均需分别测试。
 
-工作流只手动触发、仓库内容只读权限，不访问 Apple/模型密钥。GitHub macOS runner 消耗 Actions 额度，私有仓库受套餐分钟数/预算限制；不要为了本项目打开付费超额消费。
+## GitHub Actions
 
-不要上传 `.p12`、`.mobileprovision`、Apple ID 密码、API Key、GitHub Token、用户项目文件或聊天数据库。
+本目录内容位于仓库根；Actions → `Build LocalAgent Source Prototype` → Run workflow。仅手动触发、contents:read，标准macos-15-intel，不使用AppleID、证书或模型密钥。
 
-## Mac 本地构建（可选）
+- `security-core`：C生产核心与源码合同。
+- `ios-unsigned`：独立Swift测试、XcodeGen生成、iPhone Release构建、未签名IPA与日志。
+- `native-ui`：模拟器原生导航测试、xcresult和真实截图附件。
+
+UNSIGNED IPA没有开发签名和描述文件，不能直接点击安装。需要用户合法证书/描述文件和兼容的重签方式；不要将.p12、Apple ID、API Key、Token、项目文件或用户聊天数据上传仓库。
+
+## 本地Mac构建
 
 ```sh
 brew install xcodegen
 xcodegen generate --spec project.yml
-xcodebuild -project LocalAgent.xcodeproj -scheme LocalAgent -configuration Debug \
+xcodebuild -project LocalAgent.xcodeproj -scheme LocalAgent -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-计划最低 iOS 17，Swift 5 模式。实际可编译性以真正 Xcode build 结果为准。
+Swift5模式，最低iOS16。模拟器测试需可用iPhone runtime。
 
-## 安全架构后续门槛
+## 来源与后续门槛
 
-用户原件、可丢弃计算副本、控制/审批数据必须分域。运行时不直接得到原文件或审批目录的 URL/fd；禁用 guest 宿主 realfs 重挂载与不受控原生 offload。变更提案要冻结内容、绑定原件版本，经可信 UI 一次确认后由宿主事务层提交，未知结果不得自动重放。
+新写原生界面和协议适配；未包含/链接OpenMinis、iSH或官方Codex二进制。Codex为Apache-2.0；后续若集成OpenMinis/ish-arm64须遵守GPL/LICENCE.IOS及依赖许可。不能将可复用底座当成MIT闭源库。
 
-`Reports/SECURITY_REVIEW.md` 是公开底座静态审查，不是新工程已经通过这些攻击测试；`Reports/CORE_REVIEW_STATUS.md` 列出已修正和未解决项。
-
-## 上游与许可范围
-
-本快照未包含或链接 OpenMinis、iSH、Codex 的二进制/执行代码，只有新写原型和来源参考。后续若集成 OpenMinis/ish-arm64，应遵守其 GPL 和 LICENSE.IOS 义务；Codex 为 Apache-2.0，其他依赖分别审查。不能将底座直接当成 MIT 闭源库。
+后续重点：本机64位Linux执行器与原件/计算/控制分域、guest宿主realfs/offload/fd/mmap/hardlink封锁、真实app-server握手与工具回合、原文件版本/恢复日志和可信审批后提交。未完成前保持默认拒绝，不虚构命令结果。

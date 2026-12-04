@@ -1,5 +1,5 @@
 {
-  ".github/workflows/ios-build.yml": "40367b5b75c8794e51abe1cda8fca1aa3abcf50503faa4a958f9589ddd0c0b39",
+  ".github/workflows/ios-build.yml": "8789a5c2abcc327d52f17e3d4220453bfbb3fecc9d090ed1ea5887915c3d8f0e",
   ".gitignore": "5446b4d649be5ee6080e77da5e0c8f4740d1e5add8e3e2227929ea1f05e9a029",
   "Core/AgentStore.swift": "4b2c16fd38c5bd11525ae3e47791798b873b6f0975e5266596f955e395316e6a",
   "Core/ApprovalBroker.swift": "8e138bd409bb8e2d62856e87a998f8191791dfdd68f25ccf5cc868ae46a72968",
@@ -24,7 +24,7 @@
   "LocalAgent/App/NativeEmptyState.swift": "bd1f97b1abd5e7c551c11bad2b67215369d6fc75d004af7b03f62a342775b71a",
   "LocalAgent/App/NativeSidebar.swift": "f1c579e93e8d2e182c1fea8ac0ba1b858b14f4e320ba8d079a0bfeeddb607b96",
   "LocalAgent/App/SettingsScreen.swift": "07b35114b23dd18e76e7d5f794cd26c0fb3f677c5efc37f65d214c8c2e8c27ad",
-  "README.md": "2cea6c5005631ceaaa567807c79945ba01c49d5c25491f74235a7345aed3fedf",
+  "README.md": "5c1983964cfb3443e5d881e6f9688175eef6cfbd1ac24adcac6c5fa9e8a74cc7",
   "Reports/CODEX_FUNCTION_MAP.md": "5c3f1d5345d2907c15972e240c8c289699f8b327749ed5a110ec11a4a8b57131",
   "Reports/CORE_REVIEW_STATUS.md": "58637d03b732f55c3e0cd89e7f21e1a4da358dd3a0219874eebf978bfe09565d",
   "Reports/SECURITY_REVIEW.md": "9935dae19f1f20f3700ebf1f56f10c50e2d56eebe89f880a938c8f2c6db29d32",
@@ -35,6 +35,6 @@
   "Tests/test_gate.c": "0f038efb51e824eeb2770a156f0d977cccabe8419744b3c7650d1885849a4a42",
   "Tests/test_ios16_contract.py": "168cb7d0d7484fffecc2d5778aaf5519a01d1824f4ba3f09663373efe712064c",
   "Tests/test_security.py": "035f736691dfff2897ed0ccaf66fede8f07a6be54891ccdfe107bc8fada8c61c",
-  "UITests/NativeFlowTests.swift": "f352a41ee762ae165236c3ac9014a6bdeb06df2e98b456d7a63ab124ac708adb",
+  "UITests/NativeFlowTests.swift": "bccde67dc6c42af683b02351e817046b5a570cd0b1a6c287fcfb6753f8419bd0",
   "project.yml": "9bc1c61f9b54f81aae302f53b975683481ec46f6b2d06d0b22fbe6031aa864ef"
 }
