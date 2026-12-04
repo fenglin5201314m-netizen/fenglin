@@ -63,3 +63,40 @@ jobs:
             Build/codex-protocol-tests.log
           if-no-files-found: warn
           retention-days: 7
+  native-ui:
+    needs: security-core
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Generate native UI test project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec project.yml
+      - name: Run real simulator navigation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Build
+          SIM_ID=$(python3 Tests/simulator_target.py)
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+          xcodebuild -project LocalAgent.xcodeproj -scheme LocalAgent -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath Build/SimulatorData -resultBundlePath Build/NativeFlow.xcresult CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test 2>&1 | tee Build/native-ui.log
+      - name: Export actual simulator screenshot attachments
+        if: always()
+        run: |
+          if [ -d Build/NativeFlow.xcresult ]; then
+            mkdir -p Build/NativeScreenshots
+            xcrun xcresulttool export attachments --path Build/NativeFlow.xcresult --output-path Build/NativeScreenshots || true
+          fi
+      - name: Upload native UI result bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LocalAgent-native-ui-tests
+          path: |
+            Build/NativeFlow.xcresult
+            Build/native-ui.log
+            Build/NativeScreenshots
+          if-no-files-found: warn
+          retention-days: 7

@@ -51,3 +51,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.localagent.prototype
         PRODUCT_NAME: LocalAgent
         INFOPLIST_FILE: Info.plist
+  LocalAgentUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: LocalAgent
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        PRODUCT_BUNDLE_IDENTIFIER: app.localagent.prototype.uitests
+schemes:
+  LocalAgent:
+    build:
+      targets:
+        LocalAgent: all
+        LocalAgentUITests: [test]
+    test:
+      targets:
+        - LocalAgentUITests

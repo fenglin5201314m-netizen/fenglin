@@ -1,5 +1,5 @@
 {
-  ".github/workflows/ios-build.yml": "1307ad47d0233c51c724d1c519725933a82286171bbca24822c44cad074de15f",
+  ".github/workflows/ios-build.yml": "40367b5b75c8794e51abe1cda8fca1aa3abcf50503faa4a958f9589ddd0c0b39",
   ".gitignore": "5446b4d649be5ee6080e77da5e0c8f4740d1e5add8e3e2227929ea1f05e9a029",
   "Core/AgentStore.swift": "4b2c16fd38c5bd11525ae3e47791798b873b6f0975e5266596f955e395316e6a",
   "Core/ApprovalBroker.swift": "8e138bd409bb8e2d62856e87a998f8191791dfdd68f25ccf5cc868ae46a72968",
@@ -29,10 +29,12 @@
   "Reports/CORE_REVIEW_STATUS.md": "58637d03b732f55c3e0cd89e7f21e1a4da358dd3a0219874eebf978bfe09565d",
   "Reports/SECURITY_REVIEW.md": "9935dae19f1f20f3700ebf1f56f10c50e2d56eebe89f880a938c8f2c6db29d32",
   "Reports/security-results.json": "0c2affe452250983d4e843e35d1478a8241c61b862172ac745666c05eb789eff",
+  "Tests/simulator_target.py": "35fae0a0b65639c92169ecfadb8617e34f09c9b062030286decd8c9ba5e0f476",
   "Tests/test_codex_protocol.swift": "8cc84704f148b24e8fb5f5ed4dac5b2bb242a584fd8c033a074061847175ce42",
   "Tests/test_conversations.swift": "3958f7e44394f558a9c62d20599fb84a96d2ec241700db6b6695e42ae64bd6ba",
   "Tests/test_gate.c": "0f038efb51e824eeb2770a156f0d977cccabe8419744b3c7650d1885849a4a42",
   "Tests/test_ios16_contract.py": "168cb7d0d7484fffecc2d5778aaf5519a01d1824f4ba3f09663373efe712064c",
   "Tests/test_security.py": "035f736691dfff2897ed0ccaf66fede8f07a6be54891ccdfe107bc8fada8c61c",
-  "project.yml": "d58493db3e976a2edae6fe040854942137024f5214c94d1ac2b17879f54a675c"
+  "UITests/NativeFlowTests.swift": "f352a41ee762ae165236c3ac9014a6bdeb06df2e98b456d7a63ab124ac708adb",
+  "project.yml": "9bc1c61f9b54f81aae302f53b975683481ec46f6b2d06d0b22fbe6031aa864ef"
 }
