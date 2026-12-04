@@ -31,6 +31,8 @@ jobs:
           Build/test-conversations | tee Build/conversation-tests.log
           swiftc -swift-version 5 -parse-as-library Core/CodexProtocol.swift Tests/test_codex_protocol.swift -o Build/test-codex-protocol
           Build/test-codex-protocol | tee Build/codex-protocol-tests.log
+          swiftc -swift-version 5 -parse-as-library Core/Models.swift Core/ProviderConfiguration.swift Tests/test_providers.swift -o Build/test-providers
+          Build/test-providers | tee Build/provider-tests.log
       - name: Generate Xcode project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -61,6 +63,7 @@ jobs:
             Build/security-results.json
             Build/conversation-tests.log
             Build/codex-protocol-tests.log
+            Build/provider-tests.log
           if-no-files-found: warn
           retention-days: 7
   native-ui:
@@ -81,6 +84,7 @@ jobs:
           SIM_ID=$(python3 Tests/simulator_target.py)
           xcrun simctl boot "$SIM_ID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
+          xcrun simctl ui "$SIM_ID" appearance dark
           xcodebuild -project LocalAgent.xcodeproj -scheme LocalAgent -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath Build/SimulatorData -resultBundlePath Build/NativeFlow.xcresult CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test 2>&1 | tee Build/native-ui.log
       - name: Export actual simulator screenshot attachments
         if: always()

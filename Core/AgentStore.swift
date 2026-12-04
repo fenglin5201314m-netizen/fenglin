@@ -18,6 +18,10 @@ final class AgentStore: ObservableObject {
     @Published private(set) var pending: MutationApproval?
     @Published var activities: [ActivityEntry] = []
     @Published var endpoint = "https://api.openai.com/v1"
+    @Published private(set) var providers: [ProviderConfiguration] = []
+    @Published private(set) var selectedProviderID: UUID?
+    private var providerCatalogWritable = true
+    var selectedProvider: ProviderConfiguration? { providers.first { $0.id == selectedProviderID } }
     @Published var model = ""
     @Published var status = "源码原型：本机执行引擎未启用"
     @Published private var modelIsBusy = false
@@ -108,16 +112,90 @@ final class AgentStore: ObservableObject {
     private func invalidatePending() { broker.invalidate(); pending = nil }
     func denyPending() { invalidatePending(); record("已取消文件改动，未写入原文件。") }
     func loadSettings() {
-        endpoint = UserDefaults.standard.string(forKey: "endpoint") ?? "https://api.openai.com/v1"
-        model = UserDefaults.standard.string(forKey: "model") ?? ""
-    }
-    func saveSettings(apiKey: String) {
         do {
-            if !apiKey.isEmpty { try KeychainStore.save(apiKey) }
-            UserDefaults.standard.set(endpoint, forKey: "endpoint")
-            UserDefaults.standard.set(model, forKey: "model")
-            status = "设置已保存；API Key 仅存储于本机 Keychain。"
+            let url = storage.appendingPathComponent("providers.json")
+            let catalog: ProviderCatalog
+            if FileManager.default.fileExists(atPath: url.path) {
+                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+                guard let size = attributes[.size] as? NSNumber,
+                      size.intValue <= ProviderCatalog.maximumBytes else {
+                    throw AgentFailure.message("服务商配置超出读取上限。")
+                }
+                catalog = try JSONDecoder().decode(ProviderCatalog.self, from: Data(contentsOf: url)).validated()
+            } else {
+                let legacyEndpoint = UserDefaults.standard.string(forKey: "endpoint") ?? "https://api.openai.com/v1"
+                let legacyModel = UserDefaults.standard.string(forKey: "model") ?? ""
+                catalog = try ProviderCatalog.legacy(endpoint: legacyEndpoint, model: legacyModel).validated()
+            }
+            providers = catalog.providers; selectedProviderID = catalog.selectedID
+            providerCatalogWritable = true; syncSelectedProvider()
+        } catch {
+            providerCatalogWritable = false
+            status = "服务商配置读取失败，未覆盖旧数据；请保留配置后重试。"
+        }
+    }
+    private func syncSelectedProvider() {
+        guard let provider = selectedProvider,
+              let url = try? ProviderEndpoint.resolve(baseURL: provider.baseURL, appendV1: provider.appendV1) else {
+            endpoint = ""; model = ""; return
+        }
+        endpoint = url.absoluteString; model = provider.model
+    }
+    func providerHasKey(_ provider: ProviderConfiguration) -> Bool {
+        KeychainStore.contains(account: provider.keyAccount)
+    }
+    private func writeProviders(_ catalog: ProviderCatalog) throws {
+        guard providerCatalogWritable else { throw AgentFailure.message("配置处于保护状态，未覆盖旧记录。") }
+        _ = try catalog.validated()
+        let data = try JSONEncoder().encode(catalog)
+        guard data.count <= ProviderCatalog.maximumBytes else { throw AgentFailure.message("服务商配置超出保存上限。") }
+        try data.write(to: storage.appendingPathComponent("providers.json"), options: [.atomic, .completeFileProtection])
+    }
+    func selectProvider(_ id: UUID) {
+        guard !isBusy, pending == nil, providers.contains(where: { $0.id == id }) else { return }
+        do {
+            try writeProviders(ProviderCatalog(selectedID: id, providers: providers))
+            selectedProviderID = id; syncSelectedProvider()
+            status = "已切换服务商；未发送网络测试请求。"
         } catch { fail(error) }
+    }
+    @discardableResult
+    func saveProvider(id: UUID?, draft: ProviderDraft, apiKey: String) -> Bool {
+        guard !isBusy, pending == nil, UIApplication.shared.applicationState == .active else { return false }
+        do {
+            let normalized = try ProviderEndpoint.normalizedDraft(draft)
+            let existing = id.flatMap { value in providers.first { $0.id == value } }
+            guard id == nil || existing != nil else { throw AgentFailure.message("原服务商不存在，未保存。") }
+            guard existing != nil || providers.count < ProviderCatalog.maximumProviders else {
+                throw AgentFailure.message("最多保存 24 个服务商；不会自动删除旧配置。")
+            }
+            let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key.utf8.count <= 8192,
+                  !key.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+                throw AgentFailure.message("API Key 格式无效。")
+            }
+            guard !key.isEmpty || existing.map({ providerHasKey($0) }) == true else {
+                throw AgentFailure.message("请填写 API Key；不会自动读取其他服务商的密钥。")
+            }
+            let configID = existing?.id ?? UUID()
+            let credentialID = key.isEmpty ? existing?.credentialID : UUID()
+            let updated = ProviderConfiguration(id: configID, label: normalized.label,
+                baseURL: normalized.baseURL, appendV1: normalized.appendV1, model: normalized.model,
+                usesLegacyKey: key.isEmpty ? (existing?.usesLegacyKey ?? false) : false,
+                credentialID: credentialID)
+            var all = providers
+            if let index = all.firstIndex(where: { $0.id == configID }) { all[index] = updated }
+            else { all.append(updated) }
+            let selected = selectedProviderID ?? configID
+            // Preflight serializable metadata before touching Keychain. New keys use fresh IDs.
+            let catalog = try ProviderCatalog(selectedID: selected, providers: all).validated()
+            guard providerCatalogWritable else { throw AgentFailure.message("配置处于保护状态，未保存。") }
+            if !key.isEmpty { try KeychainStore.save(key, account: updated.keyAccount) }
+            try writeProviders(catalog)
+            providers = all; selectedProviderID = selected; syncSelectedProvider()
+            status = "服务商已保存；未自动连接、获取模型或上传文件。"
+            return true
+        } catch { fail(error); return false }
     }
     private func stopGeneration() {
         let wasReplying = modelIsBusy
@@ -152,6 +230,9 @@ final class AgentStore: ObservableObject {
     func send(_ text: String) async {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty, !isBusy, input.utf8.count <= 64 * 1024 else { return }
+        guard providerCatalogWritable, let provider = selectedProvider else {
+            status = "服务商配置不可用，未发送密钥或聊天内容。"; return
+        }
         messages.append(ChatMessage(role: "user", content: input))
         let context = messages
         guard context.reduce(0, { $0 + $1.content.utf8.count }) <= 512 * 1024 else {
@@ -161,10 +242,11 @@ final class AgentStore: ObservableObject {
         let assistant = ChatMessage(role: "assistant", content: "")
         messages.append(assistant); modelIsBusy = true; chatGeneration &+= 1
         let token = chatGeneration, targetEndpoint = endpoint, targetModel = model
+        let targetKeyAccount = provider.keyAccount
         responseTask = Task { [weak self] in
             guard let self else { return }
             do {
-                try await ModelClient.stream(endpoint: targetEndpoint, model: targetModel, messages: context) { [weak self] chunk in
+                try await ModelClient.stream(endpoint: targetEndpoint, model: targetModel, keyAccount: targetKeyAccount, messages: context) { [weak self] chunk in
                     guard let self, self.chatGeneration == token,
                           let index = self.messages.firstIndex(where: { $0.id == assistant.id }) else { return }
                     self.messages[index].content += chunk

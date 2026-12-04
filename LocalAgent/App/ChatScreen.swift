@@ -70,6 +70,17 @@ struct ChatScreen: View {
             HStack(spacing: 14) {
                 Menu {
                     Text(store.model.isEmpty ? "尚未配置模型" : "当前模型：\(store.model)")
+                    ForEach(store.providers) { provider in
+                        Button {
+                            guard canSwitch else { return }
+                            store.selectProvider(provider.id)
+                        } label: {
+                            if provider.id == store.selectedProviderID {
+                                Label(provider.label, systemImage: "checkmark")
+                            } else { Text(verbatim: provider.label) }
+                        }.disabled(!canSwitch)
+                    }
+                    Divider()
                     Button(action: onOpenSettings) {
                         Label("模型与连接设置", systemImage: "slider.horizontal.3")
                     }

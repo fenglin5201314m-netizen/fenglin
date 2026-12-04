@@ -11,6 +11,30 @@ final class NativeFlowTests: XCTestCase {
         attachment.name = name; attachment.lifetime = .keepAlways
         add(attachment)
     }
+    func testProviderCardsAndConfigurationDraft() throws {
+        XCTAssertTrue(app.buttons["打开对话与项目"].waitForExistence(timeout: 10))
+        app.buttons["打开对话与项目"].tap()
+        app.buttons["设置"].tap()
+        let providerEntry = app.buttons["settings.providers"]
+        XCTAssertTrue(providerEntry.waitForExistence(timeout: 5))
+        providerEntry.tap()
+        XCTAssertTrue(app.buttons["providers.add"].waitForExistence(timeout: 5))
+        capture("06-provider-cards-dark")
+        app.buttons["providers.add"].tap()
+        XCTAssertTrue(app.textFields["provider.label"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["provider.key"].exists)
+        XCTAssertTrue(app.textFields["provider.baseURL"].exists)
+        XCTAssertTrue(app.switches["provider.appendV1"].exists)
+        capture("07-provider-editor-dark")
+        app.swipeUp()
+        XCTAssertTrue(app.textFields["provider.model"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["provider.save"].exists)
+        XCTAssertFalse(app.buttons["provider.save"].isEnabled)
+        capture("08-provider-model-and-save-dark")
+        app.buttons["关闭配置"].tap()
+        XCTAssertTrue(app.buttons["providers.add"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["核对并保存"].exists)
+    }
     func testNativeHomeSidebarAndSettings() throws {
         XCTAssertTrue(app.staticTexts["今天想构建什么？"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields["消息草稿"].exists || app.textViews["消息草稿"].exists)

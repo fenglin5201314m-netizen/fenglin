@@ -3,18 +3,24 @@ import Security
 
 enum KeychainStore {
     private static let service = "app.localagent.model-key"
-    static func load() -> String {
+    static func load(account: String = "api-key") -> String {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service, kSecAttrAccount as String: "api-key",
+            kSecAttrService as String: service, kSecAttrAccount as String: account,
             kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }
-    static func save(_ value: String) throws {
+    static func contains(account: String = "api-key") -> Bool {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service, kSecAttrAccount as String: "api-key"]
+            kSecAttrService as String: service, kSecAttrAccount as String: account,
+            kSecMatchLimit as String: kSecMatchLimitOne]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+    static func save(_ value: String, account: String = "api-key") throws {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service, kSecAttrAccount as String: account]
         if value.isEmpty {
             let status = SecItemDelete(query as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw AgentFailure.message("无法移除 Keychain 密钥。") }
@@ -38,19 +44,15 @@ private final class NoRedirectSession: NSObject, URLSessionTaskDelegate {
 }
 struct ModelClient {
     /// Streaming text only. No tool has write authority, and the model cannot approve.
-    static func stream(endpoint: String, model: String, messages: [ChatMessage],
+    static func stream(endpoint: String, model: String, keyAccount: String = "api-key", messages: [ChatMessage],
                        onChunk: @escaping @MainActor @Sendable (String) -> Void) async throws {
-        guard var parts = URLComponents(string: endpoint), parts.scheme == "https",
-              parts.host != nil, parts.user == nil, parts.password == nil,
-              parts.query == nil, parts.fragment == nil else {
-            throw AgentFailure.message("请输入不含账号、查询参数的 HTTPS 模型接口地址。")
+        // A complete immutable URL was explicitly reviewed in the provider editor.
+        // Resolve without automatic v1 changes; old migrated profiles retain old semantics.
+        let url = try ProviderEndpoint.resolve(baseURL: endpoint, appendV1: false)
+        guard !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AgentFailure.message("请先填写服务支持的模型 ID。")
         }
-        let normalized = parts.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        parts.path = "/" + (normalized.isEmpty ? "v1/chat/completions" : normalized.hasSuffix("chat/completions") ? normalized : normalized + "/chat/completions")
-        guard let url = parts.url, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AgentFailure.message("模型名称或接口无效。")
-        }
-        let key = KeychainStore.load()
+        let key = KeychainStore.load(account: keyAccount)
         guard !key.isEmpty else { throw AgentFailure.message("请先在设置中保存 API Key。") }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"; request.timeoutInterval = 90
