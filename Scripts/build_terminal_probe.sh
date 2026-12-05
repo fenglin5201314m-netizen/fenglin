@@ -89,6 +89,8 @@ git -C "$RUN/source" checkout --detach "$ISH"
 # Upstream marks deps/linux update=none. Override it to inventory ALL recursive pins.
 git -C "$RUN/source" -c submodule.deps/linux.update=checkout submodule update --init --recursive --depth 1
 [[ $(git -C "$RUN/source" rev-parse HEAD) == "$ISH" ]]
+python3 "$ROOT/Scripts/patch_terminal_gadgets.py" "$RUN/source" "$RUN/logs/gadget-patch.json"
+git -C "$RUN/source" diff --binary > "$RUN/logs/localagent-runtime.patch"
 git -C "$RUN/source" submodule status --recursive > "$RUN/logs/submodules.txt"
 python3 -c 'import pathlib,sys; s=pathlib.Path(sys.argv[1]).read_text(); assert all(x.startswith(" ") for x in s.splitlines()), "uninitialized or mismatched recursive submodule"' "$RUN/logs/submodules.txt"
 cp "$RUN/source/.gitmodules" "$RUN/logs/gitmodules.txt"
@@ -256,8 +258,8 @@ if config.is_file():
 repo=r.parent.parent.parent
 info=dict(schema=1,scope='dependency-build-link-probe-only',created_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
     source=dict(url='https://github.com/OpenMinis/ish-arm64.git',sha=os.environ['ISH'],reference_openminis_sha=os.environ['REF'],
-                recursive_submodules=substatus.splitlines(),source_modified=False),
-    scripts={f:sha(repo/f) for f in ['Scripts/build_terminal_probe.sh','.github/workflows/terminal-runtime-probe.yml']},
+                recursive_submodules=substatus.splitlines(),source_modified=True,local_patch=json.loads((logs/'gadget-patch.json').read_text())),
+    scripts={f:sha(repo/f) for f in ['Scripts/build_terminal_probe.sh','Scripts/patch_terminal_gadgets.py','.github/workflows/terminal-runtime-probe.yml']},
     target=dict(platform='iphoneos',architecture='arm64',deployment_target='16.0',sdk=os.environ['SDK'],host='macos-15-intel'),
     ios_options=opts,host_options=json.loads((logs/'host-options.json').read_text()),jobs=3,
     tool_versions=(logs/'tool-versions.txt').read_text(),llvm=os.environ['LLVM'],apple_clang=os.environ['APPLE_CC'],meson='1.7.2',

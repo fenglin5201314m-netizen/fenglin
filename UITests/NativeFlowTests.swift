@@ -21,7 +21,14 @@ final class NativeFlowTests: XCTestCase {
     func testAttachmentMenuSkillsAndManualFileFallback() throws {
         XCTAssertTrue(app.buttons["添加附件"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.navigationBars["codex"].exists)
-        app.buttons["添加附件"].tap()
+        let add = app.buttons["添加附件"]
+        let frame = add.frame
+        XCTAssertTrue(frame.width >= 40 && frame.height >= 40)
+        XCTAssertTrue(app.frame.contains(frame))
+        capture("13a-codex-home-before-attachment-menu")
+        // Native Menu AX scroll-to-visible can fail for a safeAreaInset button;
+        // tap its verified on-screen center, then require the real menu to appear.
+        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["添加文件"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["选择照片和视频"].exists)
         capture("13-codex-attachment-menu")

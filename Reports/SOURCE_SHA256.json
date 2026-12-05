@@ -47,7 +47,8 @@
   "Reports/PROVIDER_SETTINGS_v021.md": "7a055012e2d8d401ddc0bbdbd469115073c9c9a7fcf04bb88f690c4dd5b56bf5",
   "Reports/SECURITY_REVIEW.md": "9935dae19f1f20f3700ebf1f56f10c50e2d56eebe89f880a938c8f2c6db29d32",
   "Reports/security-results.json": "0c2affe452250983d4e843e35d1478a8241c61b862172ac745666c05eb789eff",
-  "Scripts/build_terminal_probe.sh": "71e1c968a37f835730677855e775455f3a65352dfa86d6c864cc9256a6384804",
+  "Scripts/build_terminal_probe.sh": "7ed69f4d19f1a5161632c184f527f297446e5085b5a3b4d96f35b6b8262f07e3",
+  "Scripts/patch_terminal_gadgets.py": "5223e45b660bf9a8228c2c433097ca5d82af968725a105ed6d80c3ff38c36cc0",
   "Tests/simulator_target.py": "35fae0a0b65639c92169ecfadb8617e34f09c9b062030286decd8c9ba5e0f476",
   "Tests/test_attachments.swift": "8519abb64dc5d0576076f9ba9bd85438741111b4f81dfa49a29eb1d04799c492",
   "Tests/test_codex_protocol.swift": "8cc84704f148b24e8fb5f5ed4dac5b2bb242a584fd8c033a074061847175ce42",
@@ -57,6 +58,6 @@
   "Tests/test_model_discovery.swift": "2053ebbc002bb18a82061ba6300b4153a7dbf2440ed4013fddfcfb22a9ec5fe8",
   "Tests/test_providers.swift": "b5372c0dfb89ced3061fb62fb4874a6a1c3fa202c11243da5e42260fdcb40520",
   "Tests/test_security.py": "035f736691dfff2897ed0ccaf66fede8f07a6be54891ccdfe107bc8fada8c61c",
-  "UITests/NativeFlowTests.swift": "646427d785fd059e1ad82b51840bff241e6e44a9b40fcdf4c4ed9d55ea853b31",
-  "project.yml": "48b64563cbc049b98422a352b047f21db94088a3a9b1e5462893e0e2a9718aa5"
+  "UITests/NativeFlowTests.swift": "5f35a45faf3746dfa09e492f4538bd11d4acce10ff81af75f71e4503ca35d530",
+  "project.yml": "37674a8603dab5e9b2caf7eb9f0c749ef8d50b0e2e4d7439aea7b225b88601f5"
 }
