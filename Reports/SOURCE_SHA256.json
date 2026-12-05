@@ -30,12 +30,13 @@
   "LocalAgent/App/MutationApprovalScreen.swift": "2f63d09f14bee8288c5a2db434416405991e62a0f6d9545bda2c6c0fcdee11f9",
   "LocalAgent/App/NativeEmptyState.swift": "bd1f97b1abd5e7c551c11bad2b67215369d6fc75d004af7b03f62a342775b71a",
   "LocalAgent/App/NativeSidebar.swift": "f1c579e93e8d2e182c1fea8ac0ba1b858b14f4e320ba8d079a0bfeeddb607b96",
-  "LocalAgent/App/ProviderSettingsViews.swift": "b745651923ae210f6af0180aa19174f679becfc57e5dc9962649c577a36dde88",
+  "LocalAgent/App/ProviderSettingsViews.swift": "35fa24acf2f18d7efa1532150f0170eb8bfc5d212a7e39bdc6e2b0e04f18e474",
   "LocalAgent/App/SettingsScreen.swift": "92b9d97c8b26be55755cc885b5a1c017581c8221ef69fbaafa379e96a0951beb",
   "README.md": "b9c39572948e0d5d68c4b11dc2af7bd73e554ae3c88b5c2ae2284c9851f5589e",
   "Reports/CODEX_FUNCTION_MAP.md": "5c3f1d5345d2907c15972e240c8c289699f8b327749ed5a110ec11a4a8b57131",
   "Reports/CORE_REVIEW_STATUS.md": "58637d03b732f55c3e0cd89e7f21e1a4da358dd3a0219874eebf978bfe09565d",
   "Reports/MODEL_DISCOVERY_REVIEW.md": "429f4fb61bb388437667c184e9d8c52be00542dc8ac8e67105e67c8fa1a8e86c",
+  "Reports/MODEL_PICKER_v022.md": "cd1012619097c1f2cb4ec2e04de57683b6bd24d64c336151083229a5aaa9e120",
   "Reports/PROVIDER_SETTINGS_v021.md": "7a055012e2d8d401ddc0bbdbd469115073c9c9a7fcf04bb88f690c4dd5b56bf5",
   "Reports/SECURITY_REVIEW.md": "9935dae19f1f20f3700ebf1f56f10c50e2d56eebe89f880a938c8f2c6db29d32",
   "Reports/security-results.json": "0c2affe452250983d4e843e35d1478a8241c61b862172ac745666c05eb789eff",
@@ -48,5 +49,5 @@
   "Tests/test_providers.swift": "b5372c0dfb89ced3061fb62fb4874a6a1c3fa202c11243da5e42260fdcb40520",
   "Tests/test_security.py": "035f736691dfff2897ed0ccaf66fede8f07a6be54891ccdfe107bc8fada8c61c",
   "UITests/NativeFlowTests.swift": "1a96ce0a5414e090a95e0942af713e0ee35cbaca878144d295cba0051a709b26",
-  "project.yml": "af91d6bbfc27e5a2d1e4ed5c0e1be2876b7bd30e52345ca6d7e7dc313838f886"
+  "project.yml": "dbcfa3ca220ebcf3f98087854f7f2dc97d2212d7dbde6447139dfe6863aa739d"
 }
