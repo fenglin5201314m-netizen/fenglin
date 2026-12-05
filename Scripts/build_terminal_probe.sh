@@ -69,7 +69,8 @@ export PATH="$RUN/linker-bin:$PATH"
 export PKG_CONFIG_PATH="$ARCHIVE/lib/pkgconfig"
 APPLE_CC=$(xcrun --sdk iphoneos --find clang)
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-export APPLE_CC SDK
+MAC_SDK=$(xcrun --sdk macosx --show-sdk-path)
+export APPLE_CC SDK MAC_SDK
 python3 -m venv "$RUN/venv"
 "$RUN/venv/bin/python" -m pip --disable-pip-version-check install meson==1.7.2
 MESON="$RUN/venv/bin/meson"
@@ -119,7 +120,8 @@ c_link_args = ['-L{sdk}/usr/lib']
 needs_exe_wrapper = true
 sys_root = '{sdk}'
 ''')
-(r/'host-native.ini').write_text(f"[binaries]\nc = '{cc}'\n")
+mac=os.environ['MAC_SDK']
+(r/'host-native.ini').write_text(f"[binaries]\nc = ['{cc}', '-isysroot', '{mac}']\n[built-in options]\nc_args = ['-isysroot', '{mac}']\nc_link_args = ['-isysroot', '{mac}']\n")
 PY
 cp "$RUN/ios-cross.ini" "$RUN/host-native.ini" "$RUN/logs/"
 IOS_OPTIONS=(--buildtype=release -Ddefault_library=static -Db_ndebug=true -Dlog= -Dlog_handler=nslog -Dkernel=ish -Dengine=asbestos -Dguest_arch=arm64 -Djit=false)
