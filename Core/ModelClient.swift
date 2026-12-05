@@ -47,6 +47,7 @@ struct ModelClient {
     static func stream(endpoint: String, model: String, keyAccount: String = "api-key", messages: [ChatMessage], attachments: [PreparedAttachment] = [],
                        attachmentText: String? = nil, skillInstructions: String = "",
                        onChunk: @escaping @MainActor @Sendable (String) -> Void) async throws {
+        try Task.checkCancellation()
         // A complete immutable URL was explicitly reviewed in the provider editor.
         // Resolve without automatic v1 changes; old migrated profiles retain old semantics.
         let url = try ProviderEndpoint.resolve(baseURL: endpoint, appendV1: false)
@@ -59,7 +60,7 @@ struct ModelClient {
         request.httpMethod = "POST"; request.timeoutInterval = 90
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let system = "你是 LocalAgent 本机开发助手。当前版本没有可用的 Shell 或自动文件工具，不能谎称执行过命令或改过文件。用户文件修改由独立人工确认界面执行，你不能批准自己的操作。不要要求用户粘贴 API Key。"
+        let system = "你是名为 codex 的第三方本机开发助手，非 OpenAI 官方应用。当前版本没有可用的 Shell 或自动文件工具，不能谎称执行过命令或改过文件。用户文件修改由独立人工确认界面执行，你不能批准自己的操作。不要要求用户粘贴 API Key。"
         guard skillInstructions.utf8.count <= 256 * 1024 else {
             throw AgentFailure.message("启用技能内容超过限制。")
         }
@@ -86,6 +87,7 @@ struct ModelClient {
         let delegate = NoRedirectSession()
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
+        try Task.checkCancellation()
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.value(forHTTPHeaderField: "Content-Type")?.lowercased().hasPrefix("text/event-stream") == true else {

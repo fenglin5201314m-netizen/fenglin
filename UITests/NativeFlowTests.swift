@@ -18,6 +18,35 @@ final class NativeFlowTests: XCTestCase {
             app.scrollViews.firstMatch.swipeUp()
         }
     }
+    func testAttachmentMenuSkillsAndManualFileFallback() throws {
+        XCTAssertTrue(app.buttons["添加附件"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["codex"].exists)
+        app.buttons["添加附件"].tap()
+        XCTAssertTrue(app.buttons["添加文件"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["选择照片和视频"].exists)
+        capture("13-codex-attachment-menu")
+        // Close the native menu with an explicit selection, then cancel the picker.
+        app.buttons["添加文件"].tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label == '取消' OR label == 'Cancel'")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        capture("14-system-file-picker")
+        cancel.tap()
+        XCTAssertTrue(app.buttons["添加附件"].waitForExistence(timeout: 5))
+        app.buttons["打开对话与项目"].tap()
+        app.buttons["设置"].tap()
+        let skills = app.buttons["settings.skills"]
+        XCTAssertTrue(skills.waitForExistence(timeout: 5))
+        skills.tap()
+        XCTAssertTrue(app.staticTexts["本版支持技能指令，不支持可执行插件"].waitForExistence(timeout: 5))
+        capture("15-skills-import-default-off")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let files = app.buttons["settings.fileAccess"]
+        XCTAssertTrue(files.waitForExistence(timeout: 5))
+        files.tap()
+        XCTAssertTrue(app.buttons["手动选择文件"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["files.manualPath"].exists)
+        capture("16-manual-file-selection-fallback")
+    }
     func testModelsFetchSearchAndSelectionWithOfflineFixture() throws {
         app.terminate()
         app.launchArguments = ["--model-catalog-ui-fixture"]

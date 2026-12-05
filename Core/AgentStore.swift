@@ -359,7 +359,9 @@ final class AgentStore: ObservableObject {
         sendReviewID = nil // Consume before any network or await.
         let started = await transmit(review.text, provider: provider,
             attachments: review.preparedAttachments, skillInstructions: review.skillInstructions)
-        if started { draftAttachments = []; attachmentRevision &+= 1 }
+        if started, activeSessionID == review.sessionID, attachmentRevision == review.draftRevision {
+            draftAttachments = []; attachmentRevision &+= 1
+        }
         return started
     }
     func send(_ text: String) async {

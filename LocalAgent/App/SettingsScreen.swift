@@ -84,7 +84,7 @@ struct SettingsScreen: View {
                             .providerSettingsCard()
                         }
                     }
-                    Text("LocalAgent · iOS 16+ 原生界面\n非 OpenAI 官方 App")
+                    Text("codex · iOS 16+ 原生界面\n非 OpenAI 官方 App")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -118,7 +118,7 @@ struct SettingsScreen: View {
             }
             Divider()
             detail("本机数据与隐私") {
-                Text("聊天记录和工作目录授权由本地服务保存。LocalAgent 这个名称不表示模型一定在设备上运行；实际推理由你配置的服务完成。")
+                Text("聊天记录和工作目录授权由本地服务保存。codex 这个名称不表示模型一定在设备上运行；实际推理由你配置的服务完成。")
                 Text("发送消息将把会话上下文交给该服务。敏感文件内容请谨慎粘贴；不要把 API Key 放进 URL、模型名或聊天内容。")
                     .foregroundStyle(.secondary)
             }

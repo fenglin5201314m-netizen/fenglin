@@ -101,12 +101,12 @@ struct NativeSidebar: View {
                         Label("设置", systemImage: "gearshape")
                     }
                 } footer: {
-                    Text("LocalAgent · API 对话\nCodex 引擎待接入")
+                    Text("codex · API 对话\nCodex 引擎待接入")
                         .font(.caption)
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("LocalAgent")
+            .navigationTitle("codex")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

@@ -40,7 +40,7 @@ struct ChatScreen: View {
             }
             .background(Color(uiColor: .systemBackground))
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .navigationTitle("LocalAgent")
+            .navigationTitle("codex")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -525,7 +525,7 @@ private struct ChatMessageRow: View {
     private var roleLabel: String {
         switch message.role.lowercased() {
         case "user": return "你"
-        case "assistant": return "LocalAgent"
+        case "assistant": return "codex"
         case "system": return "系统消息"
         case "tool": return "工具消息"
         default: return "消息"

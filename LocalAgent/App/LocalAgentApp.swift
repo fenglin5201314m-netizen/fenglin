@@ -158,7 +158,7 @@ struct CapabilityNotice: View {
                 Text("Codex 引擎待接入")
                     .font(.caption.weight(.semibold))
                 if !compact {
-                    Text("当前可使用你配置的 API 服务对话，尚未接入 Codex 引擎或本机命令执行能力。不会运行终端命令，也不会生成虚构的执行结果。LocalAgent 不是 OpenAI 官方应用。")
+                    Text("当前可使用你配置的 API 服务对话，尚未接入 Codex 引擎或本机命令执行能力。不会运行终端命令，也不会生成虚构的执行结果。本应用 codex 不是 OpenAI 官方应用。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

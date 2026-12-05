@@ -49,7 +49,7 @@ REF=1a71df0f381cefde80bf912b723de6f9831bc177
 export ISH REF
 command -v python3
 command -v brew
-for formula in llvm libarchive ninja pkg-config; do
+for formula in llvm lld libarchive ninja pkg-config; do
   if ! brew list --versions "$formula" >/dev/null 2>&1; then brew install "$formula"; fi
 done
 LLVM=$(brew --prefix llvm)
@@ -61,7 +61,7 @@ if [[ ! -x "$LLD" ]]; then
   LLD=$(command -v ld.lld || true)
   [[ -n "$LLD" ]] || LLD=/usr/local/opt/lld/bin/ld.lld
 fi
-[[ -x "$LLD" ]] || { echo 'ERROR: ld.lld missing; llvm install supplies no usable ELF linker. No unapproved formula installed.'; exit 1; }
+[[ -x "$LLD" ]] || { echo 'ERROR: ELF linker ld.lld is missing after explicit llvm/lld dependency installation'; exit 1; }
 # Only ld.lld is added to PATH: never put LLVM clang ahead of Apple clang.
 mkdir "$RUN/linker-bin"
 ln -s "$LLD" "$RUN/linker-bin/ld.lld"
@@ -81,7 +81,7 @@ MESON="$RUN/venv/bin/meson"
   "$LLD" --version
   "$MESON" --version
   ninja --version
-  brew list --versions llvm libarchive ninja pkg-config
+  brew list --versions llvm lld libarchive ninja pkg-config
 } > "$RUN/logs/tool-versions.txt"
 # Blob filtering avoids history blobs; detached source and every submodule remain pinned.
 git clone --filter=blob:none --no-tags --no-checkout https://github.com/OpenMinis/ish-arm64.git "$RUN/source"
