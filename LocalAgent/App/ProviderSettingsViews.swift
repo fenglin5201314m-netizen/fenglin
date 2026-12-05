@@ -84,7 +84,7 @@ struct ProviderListScreen: View {
                     Text("独立配置，按需切换")
                         .font(.subheadline.weight(.medium))
                     Text("每个服务商分别保存地址、模型与密钥。绿色圆点仅表示密钥已保存，不代表连接已验证。点击服务商编辑；点击“使用”切换聊天使用的服务。")
-                    Text("不会自动查询模型、测试连接或上传内容。当前仅支持 Chat Completions，不提供语音服务。")
+                    Text("仅在点击获取并确认后才查询模型；不会自动测试连接或上传内容。当前仅支持 Chat Completions，不提供语音服务。")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -205,6 +205,10 @@ struct ProviderEditorScreen: View {
     @State private var revealsKey = false
     @State private var confirmsSave = false
     @State private var saveFailed = false
+    @StateObject private var discovery = ModelDiscoveryController()
+    @State private var confirmFetch = false
+    @State private var fetchConsent: ModelFetchConsent?
+    @State private var showModelPicker = false
 
     init(provider: ProviderConfiguration?) {
         self.provider = provider
@@ -230,6 +234,16 @@ struct ProviderEditorScreen: View {
               parts.user == nil, parts.password == nil,
               parts.query == nil, parts.fragment == nil else { return nil }
         return url
+    }
+
+    private var modelsURL: URL? {
+        guard resolvedURL != nil else { return nil }
+        return try? ProviderEndpoint.modelsURL(baseURL: baseValue, appendV1: draft.appendV1)
+    }
+
+    private var canFetch: Bool {
+        !store.isBusy && store.pending == nil && !discovery.isLoading &&
+        scenePhase == .active && modelsURL != nil && (!keyValue.isEmpty || hasExistingKey)
     }
 
     private var canSave: Bool {
@@ -277,9 +291,55 @@ struct ProviderEditorScreen: View {
         } message: {
             Text(confirmationMessage)
         }
-        .onDisappear { clearKeyDraft() }
+        .alert("确认获取服务商模型", isPresented: $confirmFetch) {
+            Button("确认获取") {
+                guard canFetch, let consent = fetchConsent,
+                      consent.matches(baseURL: baseValue, appendV1: draft.appendV1,
+                          providerID: provider?.id, keyAccount: provider?.keyAccount, draftKey: keyValue) else {
+                    invalidateDiscovery(); return
+                }
+                let requestURL = consent.url
+                let requestProviderID = consent.providerID
+                let requestBaseURL = consent.baseURL
+                let requestAppendV1 = consent.appendV1
+                let requestKey = keyValue
+                fetchConsent = nil
+                discovery.fetch(sourceURL: requestURL) { [store] in
+                    try await store.discoverModels(
+                        providerID: requestProviderID,
+                        baseURL: requestBaseURL,
+                        appendV1: requestAppendV1,
+                        apiKey: requestKey,
+                        expectedURL: requestURL
+                    )
+                }
+            }
+            Button("取消", role: .cancel) { invalidateDiscovery() }
+        } message: {
+            Text(fetchConfirmationMessage)
+        }
+        .sheet(isPresented: $showModelPicker) {
+            NavigationStack {
+                ModelPickerScreen(modelIDs: discovery.modelIDs, selectedID: draft.model) { modelID in
+                    guard scenePhase == .active, discovery.sourceURL == modelsURL,
+                          discovery.modelIDs.contains(modelID), !store.isBusy, store.pending == nil else { return }
+                    draft.model = modelID
+                    showModelPicker = false
+                }
+            }
+        }
+        .onChange(of: draft.baseURL) { _ in invalidateDiscovery() }
+        .onChange(of: draft.appendV1) { _ in invalidateDiscovery() }
+        .onChange(of: keyDraft) { _ in invalidateDiscovery() }
+        .onDisappear {
+            invalidateDiscovery()
+            clearKeyDraft()
+        }
         .onChange(of: scenePhase) { phase in
-            if phase != .active { clearKeyDraft() }
+            if phase != .active {
+                invalidateDiscovery()
+                clearKeyDraft()
+            }
         }
     }
 
@@ -325,7 +385,7 @@ struct ProviderEditorScreen: View {
                 .padding(.trailing, 8)
                 .frame(minHeight: 58)
                 .providerSettingsCard()
-                Text("只显示本次输入，不读取已有密钥。密钥保存于系统 Keychain；请求时会发送给下方指定的服务。切到后台或离开此页会清空未保存的密钥输入。")
+                Text("只显示本次输入，不读取已有密钥。密钥保存于系统 Keychain；请求时会发送给下方指定的服务。保存本身不会获取模型；需另行点击获取并确认。切到后台或离开此页会清空未保存的密钥输入。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -404,10 +464,77 @@ struct ProviderEditorScreen: View {
                     .providerSettingsCard()
                     .accessibilityLabel("模型 ID")
                     .accessibilityIdentifier("provider.model")
-                Text("请按服务商文档填写；此处不会自动获取模型列表。")
+                Text("可按服务商文档手动填写。仅在点击获取并确认后，才会请求服务商模型列表；列表不代表当前密钥有调用权限、模型当前可用或支持 Chat Completions。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
+                Button {
+                    guard canFetch else { return }
+                    fetchConsent = try? ModelFetchConsent(baseURL: baseValue, appendV1: draft.appendV1,
+                        providerID: provider?.id, keyAccount: provider?.keyAccount, draftKey: keyValue)
+                    confirmFetch = fetchConsent != nil
+                } label: {
+                    Label("获取服务商模型", systemImage: "arrow.down.circle")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canFetch)
+                .accessibilityIdentifier("provider.fetchModels")
+                if discovery.isLoading {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在获取模型列表…")
+                            .font(.subheadline)
+                        Spacer()
+                        Button("取消") { invalidateDiscovery() }
+                            .accessibilityLabel("取消获取模型")
+                    }
+                    .padding(.horizontal, 16)
+                }
+                if let sourceURL = discovery.sourceURL {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("模型列表请求地址")
+                        Text(sourceURL.absoluteString)
+                            .font(.system(.footnote, design: .monospaced))
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                }
+                if let errorMessage = discovery.errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 16)
+                    Text("获取失败不会更改模型 ID；仍可按服务商文档手动填写。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                } else if !discovery.isLoading, discovery.sourceURL != nil {
+                    Text("服务商实际返回 \(discovery.modelIDs.count) 个模型。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                    if discovery.modelIDs.isEmpty {
+                        Text("服务商返回了空模型列表，请手动填写模型 ID，或向服务商确认模型列表接口是否受支持。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                    } else {
+                        Button {
+                            showModelPicker = true
+                        } label: {
+                            Label("选择模型（\(discovery.modelIDs.count)）", systemImage: "list.bullet")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(store.isBusy || store.pending != nil)
+                        .accessibilityIdentifier("provider.chooseModel")
+                    }
+                }
             }
         }
     }
@@ -465,6 +592,23 @@ struct ProviderEditorScreen: View {
         .padding(.bottom, 24)
     }
 
+    private var fetchConfirmationMessage: String {
+        let keyNotice = keyValue.isEmpty
+            ? "将使用此服务商已保存在 Keychain 的密钥，界面不会读取或显示该密钥。"
+            : "将使用本次输入的密钥；获取模型不会保存它。"
+        let endpointWarning = retainsKeyAtChangedEndpoint
+            ? "\n\n警告：服务地址已改变！本次获取会将保留的已有密钥发送至上述新地址。请确认你信任该接收方。"
+            : ""
+        return "实际模型请求地址：\n\(fetchConsent?.url.absoluteString ?? "无效地址")\n\n\(keyNotice)\n本次 API Key 仅发送到上述确切 URL，以 GET 请求获取模型元数据，不发送提示词、聊天内容或测试推理。不会保存配置或更改当前模型。\(endpointWarning)"
+    }
+
+    private func invalidateDiscovery() {
+        discovery.invalidate()
+        showModelPicker = false
+        confirmFetch = false
+        fetchConsent = nil
+    }
+
     private var confirmationMessage: String {
         let keyNotice: String
         if retainsKeyAtChangedEndpoint {
@@ -496,6 +640,7 @@ struct ProviderEditorScreen: View {
     }
 
     private func cancel() {
+        invalidateDiscovery()
         clearKeyDraft()
         dismiss()
     }

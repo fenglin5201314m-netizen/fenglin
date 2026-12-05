@@ -11,6 +11,56 @@ final class NativeFlowTests: XCTestCase {
         attachment.name = name; attachment.lifetime = .keepAlways
         add(attachment)
     }
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<7 {
+            if element.exists && element.isHittable { return }
+            app.swipeUp()
+        }
+    }
+    func testModelsFetchSearchAndSelectionWithOfflineFixture() throws {
+        app.terminate()
+        app.launchArguments = ["--model-catalog-ui-fixture"]
+        app.launch()
+        XCTAssertTrue(app.buttons["打开对话与项目"].waitForExistence(timeout: 10))
+        app.buttons["打开对话与项目"].tap()
+        app.buttons["设置"].tap()
+        app.buttons["settings.providers"].tap()
+        app.buttons["providers.add"].tap()
+        let label = app.textFields["provider.label"]
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap(); label.typeText("Offline UI test")
+        let key = app.secureTextFields["provider.key"]
+        key.tap(); key.typeText("ui-fixture-key")
+        let address = app.textFields["provider.baseURL"]
+        reveal(address); address.tap(); address.typeText("https://catalog-fixture.invalid/v1")
+        app.swipeUp()
+        let fetch = app.buttons["provider.fetchModels"]
+        reveal(fetch)
+        XCTAssertTrue(fetch.isEnabled)
+        fetch.tap()
+        XCTAssertTrue(app.alerts["确认获取服务商模型"].waitForExistence(timeout: 5))
+        capture("09-model-catalog-consent-fixture")
+        app.alerts.buttons["取消"].tap()
+        XCTAssertFalse(app.buttons["provider.chooseModel"].exists)
+        fetch.tap(); app.alerts.buttons["确认获取"].tap()
+        let choose = app.buttons["provider.chooseModel"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        reveal(choose); choose.tap()
+        let search = app.textFields["models.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        capture("10-model-picker-offline-fixture")
+        search.tap(); search.typeText("beta")
+        XCTAssertTrue(app.buttons["models.row.uitest-model-beta"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["models.row.uitest-model-alpha"].exists)
+        capture("11-model-search-offline-fixture")
+        app.buttons["models.row.uitest-model-beta"].tap()
+        let model = app.textFields["provider.model"]
+        XCTAssertTrue(model.waitForExistence(timeout: 5))
+        XCTAssertEqual(model.value as? String, "uitest-model-beta")
+        capture("12-model-selected-draft-offline-fixture")
+        app.buttons["关闭配置"].tap()
+        XCTAssertTrue(app.buttons["providers.add"].waitForExistence(timeout: 5))
+    }
     func testProviderCardsAndConfigurationDraft() throws {
         XCTAssertTrue(app.buttons["打开对话与项目"].waitForExistence(timeout: 10))
         app.buttons["打开对话与项目"].tap()

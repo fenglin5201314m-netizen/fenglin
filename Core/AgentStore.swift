@@ -197,6 +197,35 @@ final class AgentStore: ObservableObject {
             return true
         } catch { fail(error); return false }
     }
+    func discoverModels(providerID: UUID?, baseURL: String, appendV1: Bool,
+                        apiKey: String, expectedURL: URL) async throws -> [String] {
+        try Task.checkCancellation()
+        guard !isBusy, pending == nil, providerCatalogWritable,
+              UIApplication.shared.applicationState == .active else { throw ModelDiscoveryError.cancelled }
+        let url = try ProviderEndpoint.modelsURL(baseURL: baseURL, appendV1: appendV1)
+        guard url == expectedURL else { throw ModelDiscoveryError.invalidEndpoint }
+        let key: String
+        if !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            key = apiKey
+        } else {
+            guard let id = providerID, let item = providers.first(where: { $0.id == id }) else {
+                throw ModelDiscoveryError.missingKey
+            }
+            key = KeychainStore.load(account: item.keyAccount)
+        }
+        try Task.checkCancellation()
+        // Only GET metadata. No messages, user files, model inference or logging of secrets.
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--model-catalog-ui-fixture") {
+            guard url == ModelCatalogUIFixture.exactURL, key == "ui-fixture-key" else {
+                throw ModelDiscoveryError.invalidEndpoint
+            }
+            return try await ModelDiscoveryClient.fetch(url: url, apiKey: key,
+                protocolClasses: [ModelCatalogUIFixture.self])
+        }
+        #endif
+        return try await ModelDiscoveryClient.fetch(url: url, apiKey: key)
+    }
     private func stopGeneration() {
         let wasReplying = modelIsBusy
         responseTask?.cancel(); responseTask = nil; chatGeneration &+= 1; modelIsBusy = false

@@ -58,6 +58,11 @@ enum ProviderEndpoint {
         }
         return result
     }
+    static func modelsURL(baseURL: String, appendV1: Bool) throws -> URL {
+        let chat = try resolve(baseURL: baseURL, appendV1: appendV1)
+        // Derive only from the already validated service; never use response URLs.
+        return chat.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("models")
+    }
     static func normalizedDraft(_ draft: ProviderDraft) throws -> ProviderDraft {
         let label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
         let model = draft.model.trimmingCharacters(in: .whitespacesAndNewlines)

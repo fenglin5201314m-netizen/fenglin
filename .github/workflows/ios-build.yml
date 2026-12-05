@@ -33,6 +33,8 @@ jobs:
           Build/test-codex-protocol | tee Build/codex-protocol-tests.log
           swiftc -swift-version 5 -parse-as-library Core/Models.swift Core/ProviderConfiguration.swift Tests/test_providers.swift -o Build/test-providers
           Build/test-providers | tee Build/provider-tests.log
+          swiftc -swift-version 5 -parse-as-library Core/Models.swift Core/ProviderConfiguration.swift Core/ModelCatalog.swift Core/ModelDiscoveryClient.swift Core/ModelFetchConsent.swift Tests/test_model_discovery.swift -o Build/test-model-discovery
+          Build/test-model-discovery | tee Build/model-discovery-tests.log
       - name: Generate Xcode project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -64,6 +66,7 @@ jobs:
             Build/conversation-tests.log
             Build/codex-protocol-tests.log
             Build/provider-tests.log
+            Build/model-discovery-tests.log
           if-no-files-found: warn
           retention-days: 7
   native-ui:
