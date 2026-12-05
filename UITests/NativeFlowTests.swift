@@ -4,6 +4,7 @@ final class NativeFlowTests: XCTestCase {
     private let app = XCUIApplication()
     override func setUpWithError() throws {
         continueAfterFailure = false
+        app.launchArguments = []
         app.launch()
     }
     private func capture(_ name: String) {
@@ -29,10 +30,17 @@ final class NativeFlowTests: XCTestCase {
         let label = app.textFields["provider.label"]
         XCTAssertTrue(label.waitForExistence(timeout: 5))
         label.tap(); label.typeText("Offline UI test")
+        let done = app.buttons["provider.dismissKeyboard"]
+        if done.exists { done.tap() }
         let key = app.secureTextFields["provider.key"]
         key.tap(); key.typeText("ui-fixture-key")
+        if done.exists { done.tap() }
         let address = app.textFields["provider.baseURL"]
-        reveal(address); address.tap(); address.typeText("https://catalog-fixture.invalid/v1")
+        reveal(address); address.tap()
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: address)
+        waitForExpectations(timeout: 5)
+        address.typeText("https://catalog-fixture.invalid/v1")
         let dismissKeyboard = app.buttons["provider.dismissKeyboard"]
         if dismissKeyboard.exists { dismissKeyboard.tap() }
         app.scrollViews.firstMatch.swipeUp()

@@ -209,8 +209,6 @@ struct ProviderEditorScreen: View {
     @State private var confirmFetch = false
     @State private var fetchConsent: ModelFetchConsent?
     @State private var showModelPicker = false
-    private enum InputField: Hashable { case label, key, address, model }
-    @FocusState private var focusedField: InputField?
 
     init(provider: ProviderConfiguration?) {
         self.provider = provider
@@ -288,7 +286,7 @@ struct ProviderEditorScreen: View {
             }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("收起键盘") { focusedField = nil }
+                Button("收起键盘") { dismissKeyboard() }
                     .accessibilityIdentifier("provider.dismissKeyboard")
             }
         }
@@ -359,7 +357,6 @@ struct ProviderEditorScreen: View {
                 .providerSettingsCard()
                 .accessibilityLabel("服务商标签")
                 .accessibilityIdentifier("provider.label")
-                .focused($focusedField, equals: .label)
         }
     }
 
@@ -379,7 +376,6 @@ struct ProviderEditorScreen: View {
                     .privacySensitive()
                     .accessibilityLabel("API Key，\(keyPlaceholder)")
                     .accessibilityIdentifier("provider.key")
-                    .focused($focusedField, equals: .key)
                     Button {
                         revealsKey.toggle()
                     } label: {
@@ -419,7 +415,6 @@ struct ProviderEditorScreen: View {
                         .frame(minHeight: 62)
                         .accessibilityLabel("自定义 API 基础地址")
                         .accessibilityIdentifier("provider.baseURL")
-                        .focused($focusedField, equals: .address)
                     Divider().padding(.horizontal, 20)
                     Toggle("自动附加 \"/v1\"", isOn: $draft.appendV1)
                         .tint(.green)
@@ -474,14 +469,13 @@ struct ProviderEditorScreen: View {
                     .providerSettingsCard()
                     .accessibilityLabel("模型 ID")
                     .accessibilityIdentifier("provider.model")
-                    .focused($focusedField, equals: .model)
                 Text("可按服务商文档手动填写。仅在点击获取并确认后，才会请求服务商模型列表；列表不代表当前密钥有调用权限、模型当前可用或支持 Chat Completions。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                 Button {
                     guard canFetch else { return }
-                    focusedField = nil
+                    dismissKeyboard()
                     fetchConsent = try? ModelFetchConsent(baseURL: baseValue, appendV1: draft.appendV1,
                         providerID: provider?.id, keyAccount: provider?.keyAccount, draftKey: keyValue)
                     confirmFetch = fetchConsent != nil
@@ -537,7 +531,7 @@ struct ProviderEditorScreen: View {
                             .padding(.horizontal, 16)
                     } else {
                         Button {
-                            focusedField = nil
+                            dismissKeyboard()
                             showModelPicker = true
                         } label: {
                             Label("选择模型（\(discovery.modelIDs.count)）", systemImage: "list.bullet")
@@ -652,6 +646,9 @@ struct ProviderEditorScreen: View {
         confirmsSave = false
     }
 
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
     private func cancel() {
         invalidateDiscovery()
         clearKeyDraft()
