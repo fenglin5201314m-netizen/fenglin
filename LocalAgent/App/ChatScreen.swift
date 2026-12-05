@@ -10,11 +10,23 @@ struct ChatScreen: View {
     var onOpenActivity: () -> Void = {}
     @State private var draft = ""
     @State private var confirmNewChat = false
+    @State private var modal: ChatModal?
+    @State private var queuedImport: ChatImportSelection?
+    @State private var importingSelection = false
+    @State private var attachmentImportStatus = ""
+    @State private var showsReviewError = false
+    @State private var reviewErrorMessage = ""
+    @State private var preparingReview = false
+    @State private var sendingReviewed = false
     @FocusState private var composerFocused: Bool
 
-    private var canSwitch: Bool { !store.isBusy && store.pending == nil }
+    private var canSwitch: Bool {
+        !store.isBusy && !store.attachmentImportBusy && !importingSelection
+            && !preparingReview && !sendingReviewed && store.pending == nil
+    }
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && canSwitch
+        (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.draftAttachments.isEmpty)
+            && canSwitch
     }
     private var projectName: String {
         store.workspaces.first { $0.id == store.selectedWorkspaceID }?.name ?? "选择项目"
@@ -43,7 +55,11 @@ struct ChatScreen: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        if draft.isEmpty { startNewChat() } else { confirmNewChat = true }
+                        if draft.isEmpty && store.draftAttachments.isEmpty {
+                            startNewChat()
+                        } else {
+                            confirmNewChat = true
+                        }
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .frame(width: 32, height: 32)
@@ -58,10 +74,48 @@ struct ChatScreen: View {
             } message: {
                 Text("已有对话会保留在侧栏，未发送的草稿会被清空。")
             }
+            .sheet(item: $modal, onDismiss: importQueuedSelection) { destination in
+                switch destination {
+                case .documents:
+                    ChatDocumentPicker { urls in
+                        queuedImport = urls.isEmpty ? nil : .documents(urls)
+                        importingSelection = !urls.isEmpty
+                        modal = nil
+                    } onCancel: {
+                        modal = nil
+                    }
+                    .ignoresSafeArea()
+                case .photos:
+                    ChatPhotoPicker { providers in
+                        queuedImport = providers.isEmpty ? nil : .photos(providers)
+                        importingSelection = !providers.isEmpty
+                        modal = nil
+                    }
+                    .ignoresSafeArea()
+                case .review(let review):
+                    SendReviewView(review: review) {
+                        modal = nil
+                    } onConfirm: {
+                        confirmSend(review)
+                    }
+                }
+            }
+            .alert("未发送", isPresented: $showsReviewError) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(verbatim: reviewErrorMessage)
+            }
             .onChange(of: store.activeSessionID) { _ in
                 draft = ""
+                modal = nil
+                queuedImport = nil
+                importingSelection = false
+                attachmentImportStatus = ""
                 composerFocused = false
             }
+            .onChange(of: store.selectedProviderID) { _ in dismissReview() }
+            .onChange(of: store.endpoint) { _ in dismissReview() }
+            .onChange(of: store.model) { _ in dismissReview() }
         }
     }
 
@@ -230,7 +284,55 @@ struct ChatScreen: View {
                     Text("正在处理项目…").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            if store.attachmentImportBusy || importingSelection {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在导入到本地，尚未发送…")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !attachmentImportStatus.isEmpty && !store.attachmentImportBusy && !importingSelection {
+                Text(verbatim: attachmentImportStatus)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if preparingReview || sendingReviewed {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(preparingReview ? "正在准备发送审阅…" : "正在确认发送…")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !store.draftAttachments.isEmpty {
+                ChatAttachmentStrip(attachments: store.draftAttachments, disabled: !canSwitch) { id in
+                    store.removeDraftAttachment(id)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 6) {
+                Menu {
+                    Button {
+                        openPicker(.documents)
+                    } label: {
+                        Label("添加文件", systemImage: "doc.badge.plus")
+                    }
+                    Button {
+                        openPicker(.photos)
+                    } label: {
+                        Label("选择照片和视频", systemImage: "photo.on.rectangle")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .medium))
+                        .frame(width: 36, height: 36)
+                        .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(!canSwitch)
+                .accessibilityLabel("添加附件")
+                .accessibilityHint("先导入到本地，审阅确认后才发送")
                 TextField("描述想法，或输入问题", text: $draft, axis: .vertical)
                     .lineLimit(1...6)
                     .focused($composerFocused)
@@ -259,7 +361,7 @@ struct ChatScreen: View {
                     .accessibilityLabel("发送消息")
                 }
             }
-            .padding(.leading, 18)
+            .padding(.leading, 6)
             .padding(.trailing, 6)
             .padding(.vertical, 6)
             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 26))
@@ -268,7 +370,9 @@ struct ChatScreen: View {
                     .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
             }
             HStack(spacing: 8) {
-                Text("仅发送消息，不自动上传项目文件")
+                Text(store.draftAttachments.isEmpty && store.enabledSkillCount == 0
+                     ? "仅发送消息，不自动上传项目文件"
+                     : "附件先存本地 · 发送前须审阅接收方与上下文")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
@@ -306,13 +410,113 @@ struct ChatScreen: View {
         composerFocused = false
     }
 
+    private func openPicker(_ destination: ChatModal) {
+        guard canSwitch else { return }
+        attachmentImportStatus = ""
+        composerFocused = false
+        modal = destination
+    }
+
+    private func importQueuedSelection() {
+        guard let selection = queuedImport else { return }
+        queuedImport = nil
+        let sessionID = store.activeSessionID
+        Task { @MainActor in
+            defer {
+                importingSelection = false
+                if store.activeSessionID == sessionID { attachmentImportStatus = store.status }
+            }
+            guard store.activeSessionID == sessionID, !store.isBusy, store.pending == nil else { return }
+            switch selection {
+            case .documents(let urls):
+                await store.importAttachmentURLs(urls)
+            case .photos(let providers):
+                for provider in providers {
+                    guard store.activeSessionID == sessionID, !Task.isCancelled else { break }
+                    await store.importPhotoItem(provider)
+                }
+            }
+        }
+    }
+
+    private func dismissReview() {
+        if case .review? = modal { modal = nil }
+    }
+
+    private func confirmSend(_ review: ChatSendReview) {
+        guard canSwitch, case .review(let presentedReview)? = modal,
+              presentedReview.id == review.id else { return }
+        // Pass the reviewed snapshot, never rebuild a request from the mutable composer.
+        // AgentStore validates its session, provider and frozen payload before sending.
+        let sessionID = store.activeSessionID
+        let reviewedDraft = draft
+        sendingReviewed = true
+        modal = nil
+        composerFocused = false
+        Task { @MainActor in
+            let sent = await store.sendReviewed(review)
+            sendingReviewed = false
+            if sent {
+                // Preserve any new typing or a different session's composer.
+                if store.activeSessionID == sessionID && draft == reviewedDraft { draft = "" }
+            } else if store.activeSessionID == sessionID {
+                reviewErrorMessage = store.status
+                showsReviewError = true
+            }
+        }
+    }
+
     private func sendMessage() {
         guard canSend else { return }
         let message = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = ""
         composerFocused = false
-        Task { await store.send(message) }
+        if !store.draftAttachments.isEmpty || store.enabledSkillCount > 0 {
+            let sessionID = store.activeSessionID
+            let providerID = store.selectedProviderID
+            let endpoint = store.endpoint
+            let model = store.model
+            let reviewedDraft = draft
+            preparingReview = true
+            Task { @MainActor in
+                defer { preparingReview = false }
+                do {
+                    let review = try await store.prepareSendReview(message)
+                    guard store.activeSessionID == sessionID,
+                          store.selectedProviderID == providerID,
+                          store.endpoint == endpoint, store.model == model,
+                          draft == reviewedDraft else { return }
+                    modal = .review(review)
+                } catch {
+                    guard store.activeSessionID == sessionID else { return }
+                    // Store errors are user-facing; it never exposes raw local paths.
+                    reviewErrorMessage = error.localizedDescription
+                    showsReviewError = true
+                }
+            }
+        } else {
+            draft = ""
+            Task { await store.send(message) }
+        }
     }
+}
+
+private enum ChatModal: Identifiable {
+    case documents
+    case photos
+    case review(ChatSendReview)
+
+    var id: String {
+        switch self {
+        case .documents: return "documents"
+        case .photos: return "photos"
+        case .review(let review): return review.id.uuidString
+        }
+    }
+}
+
+private enum ChatImportSelection {
+    case documents([URL])
+    case photos([NSItemProvider])
 }
 
 private struct ChatMessageRow: View {

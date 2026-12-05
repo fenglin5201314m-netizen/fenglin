@@ -38,6 +38,21 @@ struct SettingsScreen: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("settings.providers")
                     }
+                    ProviderSettingsSection("插件与文件") {
+                        VStack(spacing: 0) {
+                            NavigationLink {
+                                SkillsScreen(library: store.skillsLibrary)
+                            } label: {
+                                Label("Skills 技能", systemImage: "puzzlepiece.extension")
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 20)
+                            }.accessibilityIdentifier("settings.skills")
+                            Divider().padding(.horizontal, 20)
+                            NavigationLink { ManualFileAccessScreen() } label: {
+                                Label("文件访问与手动选择", systemImage: "folder.badge.person.crop")
+                                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 20)
+                            }.accessibilityIdentifier("settings.fileAccess")
+                        }.providerSettingsCard()
+                    }
                     Text("密钥由系统 Keychain 保管。只有你主动发送消息时，配置的服务才会收到密钥和会话上下文；保存设置不会发起连接测试。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

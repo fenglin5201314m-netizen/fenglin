@@ -3,5 +3,5 @@
 enum ReleaseSafety {
     static let originalCommitsQualified = false
     static let isolatedGuestQualified = false
-    static let buildLabel = "0.2.2-model-picker"
+    static let buildLabel = "0.3.0-attachments-skills-terminal-probe"
 }

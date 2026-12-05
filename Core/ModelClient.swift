@@ -43,8 +43,9 @@ private final class NoRedirectSession: NSObject, URLSessionTaskDelegate {
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 struct ModelClient {
-    /// Streaming text only. No tool has write authority, and the model cannot approve.
-    static func stream(endpoint: String, model: String, keyAccount: String = "api-key", messages: [ChatMessage],
+    /// Only reviewed attachment bytes/instructions are added; no tool has write authority.
+    static func stream(endpoint: String, model: String, keyAccount: String = "api-key", messages: [ChatMessage], attachments: [PreparedAttachment] = [],
+                       attachmentText: String? = nil, skillInstructions: String = "",
                        onChunk: @escaping @MainActor @Sendable (String) -> Void) async throws {
         // A complete immutable URL was explicitly reviewed in the provider editor.
         // Resolve without automatic v1 changes; old migrated profiles retain old semantics.
@@ -59,9 +60,26 @@ struct ModelClient {
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let system = "你是 LocalAgent 本机开发助手。当前版本没有可用的 Shell 或自动文件工具，不能谎称执行过命令或改过文件。用户文件修改由独立人工确认界面执行，你不能批准自己的操作。不要要求用户粘贴 API Key。"
-        let body: [String: Any] = ["model": model, "stream": true,
-            "messages": [["role": "system", "content": system]] + messages.map { ["role": $0.role, "content": $0.content] }]
+        guard skillInstructions.utf8.count <= 256 * 1024 else {
+            throw AgentFailure.message("启用技能内容超过限制。")
+        }
+        var outgoing: [[String: Any]] = [["role": "system", "content": system]]
+        if !skillInstructions.isEmpty {
+            outgoing.append(["role": "user", "content": skillInstructions])
+        }
+        outgoing += messages.map { ["role": $0.role, "content": $0.content] }
+        if !attachments.isEmpty {
+            guard let last = outgoing.indices.last, outgoing[last]["role"] as? String == "user" else {
+                throw AgentFailure.message("附件未绑定到用户消息，已拒绝发送。")
+            }
+            outgoing[last]["content"] = try AttachmentMessageBody.content(
+                text: attachmentText ?? messages.last?.content ?? "", attachments: attachments)
+        }
+        let body: [String: Any] = ["model": model, "stream": true, "messages": outgoing]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        guard (request.httpBody?.count ?? 0) <= 24 * 1024 * 1024 else {
+            throw AgentFailure.message("发送内容超过总大小限制。")
+        }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData

@@ -1,11 +1,19 @@
 import Foundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import Darwin
 
 @MainActor
 final class AgentStore: ObservableObject {
     @Published var messages: [ChatMessage] = []
+    @Published private(set) var draftAttachments: [ChatAttachment] = []
+    @Published private(set) var attachmentImportBusy = false
+    let skillsLibrary = SkillsLibrary()
+    var enabledSkillCount: Int { skillsLibrary.summaries.filter(\.enabled).count }
+    private let attachmentImporter = AttachmentImport()
+    private var attachmentRevision: UInt64 = 0
+    private var sendReviewID: UUID?
     @Published private(set) var sessions: [ChatSessionSummary] = []
     @Published private(set) var activeSessionID = UUID()
     private var archive = ConversationArchive()
@@ -26,7 +34,7 @@ final class AgentStore: ObservableObject {
     @Published var status = "源码原型：本机执行引擎未启用"
     @Published private var modelIsBusy = false
     @Published private(set) var isFileBusy = false
-    var isBusy: Bool { modelIsBusy || isFileBusy }
+    var isBusy: Bool { modelIsBusy || isFileBusy || attachmentImportBusy }
     var isReplying: Bool { modelIsBusy }
     private let fileReader = FileReadWorker()
     private var fileGeneration: UInt64 = 0
@@ -78,6 +86,8 @@ final class AgentStore: ObservableObject {
                 Task { @MainActor in
                     self?.invalidatePending(); self?.stopGeneration()
                     self?.fileGeneration &+= 1; self?.isFileBusy = false
+                    self?.attachmentRevision &+= 1; self?.sendReviewID = nil
+                    self?.attachmentImportBusy = false
                 }
             }
     }
@@ -243,6 +253,7 @@ final class AgentStore: ObservableObject {
             try updated.create(); try writeArchive(updated)
             invalidatePending(); archive = updated
             activeSessionID = updated.activeID; sessions = updated.summaries; messages = []
+            draftAttachments = []; attachmentRevision &+= 1; sendReviewID = nil
             status = "新会话"
         } catch { fail(error) }
     }
@@ -253,40 +264,146 @@ final class AgentStore: ObservableObject {
             var updated = archive; try updated.select(id); try writeArchive(updated)
             invalidatePending(); archive = updated
             activeSessionID = id; sessions = updated.summaries; messages = updated.activeMessages
+            draftAttachments = []; attachmentRevision &+= 1; sendReviewID = nil
             status = "已打开本机会话。"
         } catch { fail(error) }
     }
-    func send(_ text: String) async {
-        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !input.isEmpty, !isBusy, input.utf8.count <= 64 * 1024 else { return }
-        guard providerCatalogWritable, let provider = selectedProvider else {
-            status = "服务商配置不可用，未发送密钥或聊天内容。"; return
+    func removeDraftAttachment(_ id: UUID) {
+        guard !isBusy else { return }
+        draftAttachments.removeAll { $0.id == id }
+        attachmentRevision &+= 1; sendReviewID = nil
+        // Only removes an app draft reference. Never deletes the selected original.
+    }
+    func importAttachmentURLs(_ urls: [URL]) async {
+        guard !isBusy, pending == nil else { return }
+        attachmentImportBusy = true; attachmentRevision &+= 1; sendReviewID = nil
+        let token = attachmentRevision, sessionID = activeSessionID
+        defer { if token == attachmentRevision { attachmentImportBusy = false } }
+        for url in urls.prefix(AttachmentMessageBody.maximumAttachments) {
+            guard draftAttachments.count < AttachmentMessageBody.maximumAttachments else { status = "最多添加 4 个附件。"; break }
+            do {
+                let item = try await attachmentImporter.importURL(url)
+                guard token == attachmentRevision, sessionID == activeSessionID,
+                      UIApplication.shared.applicationState == .active else { return }
+                draftAttachments.append(item)
+                status = "附件已导入本机，尚未发送。"
+            } catch { if token == attachmentRevision { status = "无法导入所选文件，请手动重新选择；原文件未修改。" } }
         }
-        messages.append(ChatMessage(role: "user", content: input))
+    }
+    func importPhotoItem(_ provider: NSItemProvider) async {
+        guard !isBusy, pending == nil, draftAttachments.count < AttachmentMessageBody.maximumAttachments else { return }
+        attachmentImportBusy = true; attachmentRevision &+= 1; sendReviewID = nil
+        let token = attachmentRevision, sessionID = activeSessionID
+        defer { if token == attachmentRevision { attachmentImportBusy = false } }
+        let video = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
+        let type = video ? UTType.movie.identifier : UTType.image.identifier
+        do {
+            // Provider temporary URLs are valid only during the callback; read immediately.
+            let data: Data = try await withCheckedThrowingContinuation { continuation in
+                provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                    guard error == nil, let url else {
+                        continuation.resume(throwing: AgentFailure.message("所选照片或视频不可用。")); return
+                    }
+                    do { continuation.resume(returning: try SelectedResourceReader.data(at: url)) }
+                    catch { continuation.resume(throwing: AgentFailure.message("媒体超过 16 MiB 或无法读取。")) }
+                }
+            }
+            let name = provider.suggestedName ?? (video ? "selected-video.mov" : "selected-image.jpg")
+            let item = try await attachmentImporter.importData(data, filename: name, kindHint: video ? .video : .image)
+            guard token == attachmentRevision, sessionID == activeSessionID,
+                  UIApplication.shared.applicationState == .active else { return }
+            draftAttachments.append(item)
+            status = video ? "视频已导入本机；当前接口尚不支持直接发送视频理解。" : "图片已导入本机，尚未发送。"
+        } catch { if token == attachmentRevision { status = "媒体未导入，请重新选择较小的文件。" } }
+    }
+    func prepareSendReview(_ text: String) async throws -> ChatSendReview {
+        guard !isBusy, pending == nil, providerCatalogWritable, let provider = selectedProvider,
+              UIApplication.shared.applicationState == .active else { throw AgentFailure.message("当前无法准备发送。") }
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty || !draftAttachments.isEmpty,
+              normalized.utf8.count <= 64 * 1024, !provider.model.isEmpty else {
+            throw AgentFailure.message("请填写消息或选择附件，并配置有效模型。")
+        }
+        let target = try ProviderEndpoint.resolve(baseURL: provider.baseURL, appendV1: provider.appendV1)
+        let items = draftAttachments, token = attachmentRevision, sessionID = activeSessionID
+        attachmentImportBusy = true
+        defer { if token == attachmentRevision { attachmentImportBusy = false } }
+        var prepared: [PreparedAttachment] = []
+        for item in items { prepared.append(try await attachmentImporter.prepare(item)) }
+        guard token == attachmentRevision, activeSessionID == sessionID,
+              selectedProviderID == provider.id, UIApplication.shared.applicationState == .active else {
+            throw AgentFailure.message("准备期间项目或接收方已变化，请重新审阅。")
+        }
+        let instructions = try skillsLibrary.instructions()
+        let id = UUID(); sendReviewID = id
+        return ChatSendReview(id: id, text: normalized.isEmpty ? "请分析我选择的附件。" : normalized,
+            endpoint: target, model: provider.model, providerLabel: provider.label, attachments: items,
+            warnings: ["附件只随本次发送，不会在后续消息中自动重新上传。", "图片会缩小并重编码为 JPEG，去掉原始 EXIF/GPS 元数据；是否能理解图片取决于所选模型。", "技能内容和附件均为不可信数据，不授予终端或文件写入权限。"],
+            skillNames: skillsLibrary.summaries.filter(\.enabled).map(\.name), providerID: provider.id,
+            keyAccount: provider.keyAccount, sessionID: sessionID, preparedAttachments: prepared,
+            skillInstructions: instructions, expiresAt: DispatchTime.now().uptimeNanoseconds + 120_000_000_000,
+            draftRevision: token)
+    }
+    @discardableResult
+    func sendReviewed(_ review: ChatSendReview) async -> Bool {
+        guard !isBusy, pending == nil, sendReviewID == review.id,
+              attachmentRevision == review.draftRevision, activeSessionID == review.sessionID,
+              providerCatalogWritable, let provider = selectedProvider,
+              provider.id == review.providerID, provider.keyAccount == review.keyAccount,
+              provider.model == review.model, DispatchTime.now().uptimeNanoseconds < review.expiresAt,
+              UIApplication.shared.applicationState == .active,
+              (try? ProviderEndpoint.resolve(baseURL: provider.baseURL, appendV1: provider.appendV1)) == review.endpoint,
+              (try? skillsLibrary.instructions()) == review.skillInstructions else {
+            status = "发送审阅已失效，未发送附件或密钥，请重新审阅。"; return false
+        }
+        sendReviewID = nil // Consume before any network or await.
+        let started = await transmit(review.text, provider: provider,
+            attachments: review.preparedAttachments, skillInstructions: review.skillInstructions)
+        if started { draftAttachments = []; attachmentRevision &+= 1 }
+        return started
+    }
+    func send(_ text: String) async {
+        guard draftAttachments.isEmpty, enabledSkillCount == 0 else {
+            status = "包含附件或技能时须先审阅接收方与内容。"; return
+        }
+        guard let provider = selectedProvider else { status = "请先配置模型服务商。"; return }
+        _ = await transmit(text, provider: provider, attachments: [], skillInstructions: "")
+    }
+    private func transmit(_ text: String, provider: ProviderConfiguration,
+                          attachments: [PreparedAttachment], skillInstructions: String) async -> Bool {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !isBusy, pending == nil, input.utf8.count <= 64 * 1024,
+              providerCatalogWritable, UIApplication.shared.applicationState == .active else { return false }
+        var displayed = input
+        if !attachments.isEmpty { displayed += "\n\n[本次主动发送附件：" + attachments.map { $0.item.filename }.joined(separator: "、") + "]" }
+        messages.append(ChatMessage(role: "user", content: displayed))
         let context = messages
         guard context.reduce(0, { $0 + $1.content.utf8.count }) <= 512 * 1024 else {
-            status = "当前会话超过 512 KiB，请新建会话。"; persistHistory(); return
+            status = "当前会话超过 512 KiB，请新建会话。"; persistHistory(); return false
         }
-        guard persistHistory() else { return }
+        guard persistHistory() else { return false }
         let assistant = ChatMessage(role: "assistant", content: "")
         messages.append(assistant); modelIsBusy = true; chatGeneration &+= 1
-        let token = chatGeneration, targetEndpoint = endpoint, targetModel = model
-        let targetKeyAccount = provider.keyAccount
+        let token = chatGeneration
+        guard let targetURL = try? ProviderEndpoint.resolve(baseURL: provider.baseURL, appendV1: provider.appendV1) else {
+            modelIsBusy = false; status = "服务商地址无效，未发送内容。"; return false
+        }
+        let targetEndpoint = targetURL.absoluteString, targetModel = provider.model, targetKeyAccount = provider.keyAccount
         responseTask = Task { [weak self] in
             guard let self else { return }
             do {
-                try await ModelClient.stream(endpoint: targetEndpoint, model: targetModel, keyAccount: targetKeyAccount, messages: context) { [weak self] chunk in
+                try await ModelClient.stream(endpoint: targetEndpoint, model: targetModel, keyAccount: targetKeyAccount,
+                    messages: context, attachments: attachments, attachmentText: input, skillInstructions: skillInstructions) { [weak self] chunk in
                     guard let self, self.chatGeneration == token,
                           let index = self.messages.firstIndex(where: { $0.id == assistant.id }) else { return }
                     self.messages[index].content += chunk
                 }
                 if self.chatGeneration == token { self.status = "回复完成。" }
-            } catch {
-                if self.chatGeneration == token { self.fail(error) }
-            }
+            } catch { if self.chatGeneration == token { self.fail(error) } }
             if self.chatGeneration == token { self.modelIsBusy = false; self.persistHistory(); self.responseTask = nil }
         }
         await responseTask?.value
+        return true // Request processing began; not a claim of server-side success.
     }
     private func requireGrant(_ id: UUID) throws -> PersistedWorkspace {
         guard let grant = grants.first(where: { $0.id == id }) else {

@@ -1,0 +1,37 @@
+name: Terminal dependency build probe (no runtime execution)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependency-probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - name: Check out probe source without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build JIT-off ARM64 guest libraries, VDSO and rootfs fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Build/TerminalProbe
+          bash Scripts/build_terminal_probe.sh 2>&1 | tee Build/TerminalProbe/driver.log
+      - name: Upload exact errors, build metadata and available probe artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Terminal-dependency-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            Build/TerminalProbe/driver.log
+            Build/TerminalProbe/run.*/logs/
+            Build/TerminalProbe/run.*/status.json
+            Build/TerminalProbe/run.*/output/info.json
+            Build/TerminalProbe/run.*/output/sha256-manifest.json
+            Build/TerminalProbe/run.*/output/PROBE-NOTES.txt
+            Build/TerminalProbe/run.*/output/licenses/
+            Build/TerminalProbe/run.*/terminal-probe.tar.gz
+            Build/TerminalProbe/run.*/terminal-probe.tar.gz.sha256
+          if-no-files-found: warn
+          retention-days: 7
