@@ -46,7 +46,7 @@ final class NativeFlowTests: XCTestCase {
         skills.tap()
         XCTAssertTrue(app.staticTexts["本版支持技能指令，不支持可执行插件"].waitForExistence(timeout: 5))
         capture("15-skills-import-default-off")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["skills.back"].tap()
         let files = app.buttons["settings.fileAccess"]
         XCTAssertTrue(files.waitForExistence(timeout: 5))
         files.tap()

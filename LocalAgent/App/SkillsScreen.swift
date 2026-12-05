@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct SkillsScreen: View {
     @ObservedObject var library: SkillsLibrary
+    @Environment(\.dismiss) private var dismiss
     @State private var showingImporter = false
     @State private var reading = false
     @State private var review: SkillReviewSnapshot?
@@ -65,6 +66,12 @@ struct SkillsScreen: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Skills 技能")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button("返回设置") { dismiss() }.accessibilityIdentifier("skills.back")
+            }
+        }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.plainText, .item],
                       allowsMultipleSelection: false) { result in
             switch result {

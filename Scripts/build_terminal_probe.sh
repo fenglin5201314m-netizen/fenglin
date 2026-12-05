@@ -185,7 +185,7 @@ test -d "$RUN/output/resources/alpine-rootfs/data"
 # Validate objects with Apple tools and collect undefined symbols, no blanket nm success claim.
 for a in libish.a libish_emu.a libfakefs.a; do
   xcrun lipo -info "$RUN/output/libs/$a" > "$RUN/logs/$a-lipo.txt"
-  xcrun lipo -verify_arch arm64 "$RUN/output/libs/$a"
+  xcrun lipo "$RUN/output/libs/$a" -verify_arch arm64
   xcrun ar -t "$RUN/output/libs/$a" > "$RUN/logs/$a-members.txt"
   xcrun nm -u "$RUN/output/libs/$a" > "$RUN/logs/$a-undefined.txt"
 done

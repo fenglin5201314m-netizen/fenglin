@@ -38,7 +38,7 @@
   "LocalAgent/App/NativeSidebar.swift": "587987a5f9a945832a70016273847c9ac65b1675f7ba00aaf8ed891d2b1eaa07",
   "LocalAgent/App/ProviderSettingsViews.swift": "fb4b4f57601e76d96deef5658e696494a362bb449c9385b5821d03f10f5cb5cf",
   "LocalAgent/App/SettingsScreen.swift": "51645790a699d1a935d3acd8682fb50596c12d670e232cd76d66c44100dc7215",
-  "LocalAgent/App/SkillsScreen.swift": "25d116ab296e242472583a1268fc6bcb8aa61bd158e15e8f9722036dc9869e64",
+  "LocalAgent/App/SkillsScreen.swift": "2f7f61fe49b2a5bfe2b35fdc6b53e37974ab7611396b83a6348fd91425b135ce",
   "README.md": "bfed6e28dc914fa0ce0dc4d8fd225e369b1be946ee1b996651400cd5f34d9539",
   "Reports/CODEX_FUNCTION_MAP.md": "5c3f1d5345d2907c15972e240c8c289699f8b327749ed5a110ec11a4a8b57131",
   "Reports/CORE_REVIEW_STATUS.md": "58637d03b732f55c3e0cd89e7f21e1a4da358dd3a0219874eebf978bfe09565d",
@@ -47,7 +47,7 @@
   "Reports/PROVIDER_SETTINGS_v021.md": "7a055012e2d8d401ddc0bbdbd469115073c9c9a7fcf04bb88f690c4dd5b56bf5",
   "Reports/SECURITY_REVIEW.md": "9935dae19f1f20f3700ebf1f56f10c50e2d56eebe89f880a938c8f2c6db29d32",
   "Reports/security-results.json": "0c2affe452250983d4e843e35d1478a8241c61b862172ac745666c05eb789eff",
-  "Scripts/build_terminal_probe.sh": "7ed69f4d19f1a5161632c184f527f297446e5085b5a3b4d96f35b6b8262f07e3",
+  "Scripts/build_terminal_probe.sh": "7f2d09443c19d1e303111bce2cabc0c3a58483f5cdc281dd9562a13a5676972d",
   "Scripts/patch_terminal_gadgets.py": "5223e45b660bf9a8228c2c433097ca5d82af968725a105ed6d80c3ff38c36cc0",
   "Tests/simulator_target.py": "35fae0a0b65639c92169ecfadb8617e34f09c9b062030286decd8c9ba5e0f476",
   "Tests/test_attachments.swift": "8519abb64dc5d0576076f9ba9bd85438741111b4f81dfa49a29eb1d04799c492",
@@ -58,6 +58,6 @@
   "Tests/test_model_discovery.swift": "2053ebbc002bb18a82061ba6300b4153a7dbf2440ed4013fddfcfb22a9ec5fe8",
   "Tests/test_providers.swift": "b5372c0dfb89ced3061fb62fb4874a6a1c3fa202c11243da5e42260fdcb40520",
   "Tests/test_security.py": "035f736691dfff2897ed0ccaf66fede8f07a6be54891ccdfe107bc8fada8c61c",
-  "UITests/NativeFlowTests.swift": "5f35a45faf3746dfa09e492f4538bd11d4acce10ff81af75f71e4503ca35d530",
-  "project.yml": "37674a8603dab5e9b2caf7eb9f0c749ef8d50b0e2e4d7439aea7b225b88601f5"
+  "UITests/NativeFlowTests.swift": "4c41bd80e70849805db9a6b0aa941fd092ba9fe5956c43a85194075df1f35de6",
+  "project.yml": "6e9e5b0a2c9d4b3ed6d966bc3755afd0e1f4a924d307b6363c43601d0d45d2cf"
 }
