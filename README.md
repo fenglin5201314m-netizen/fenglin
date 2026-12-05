@@ -1,4 +1,16 @@
-# LocalAgent 0.2.0 — iOS 16 原生会话版
+# LocalAgent 0.2.1 — iOS 16 原生服务商卡片版
+
+## 0.2.1 服务商设置更新
+
+- 参照用户提供的样式重做设置页：原生圆角卡片、AI服务商列表、标签/API Key/自定义API地址/自动附加v1/模型ID配置。
+- 支持多个服务商独立保存和切换；仅有 Chat Completions，不显示虚构模型数量、Responses或语音能力。
+- 绿色圆点只表示已有密钥，明确不是联网成功。保存不查询模型、不发测试请求；眼睛只显示本次输入，既有Key不回显。
+- URL可留空使用官方基础地址；按开关决定是否附加/v1，完整chat/completions路径保持原样。仅HTTPS，无URL账号/查询参数/片段/跳转。
+- 原0.2.0的endpoint/model及Keychain旧account以引用方式迁移，不复制真实密钥到JSON。新Key使用独立随机Keychain账号，保存失败不覆盖旧Key。
+- 0.2.1构建run47449190475的security/iOS/native-ui全部成功：provider Swift测试41项通过；iPhone16模拟器暗色模式两条导航测试66.476秒/0失败，已实际查看服务商列表、配置页和模型/保存区截图。这不是iOS16真机或真实密钥联网验收。
+- **当前仍没有手机内终端/Linux执行环境**；用户已确认这是后续希望实现的能力，不是远程云电脑。配置页改版不代表Codex/Shell已接通。
+
+以下为继承的0.2.0基础范围：
 
 最低部署目标 **iOS 16.0**。这是独立开发中的原生 iOS App，不是 OpenAI 官方应用，也不是完整 Codex 已移植。用户明确选择以 [openai/codex](https://github.com/openai/codex) 为功能和协议来源，不采用安卓项目。
 
