@@ -14,7 +14,7 @@ final class NativeFlowTests: XCTestCase {
     private func reveal(_ element: XCUIElement) {
         for _ in 0..<7 {
             if element.exists && element.isHittable { return }
-            app.swipeUp()
+            app.scrollViews.firstMatch.swipeUp()
         }
     }
     func testModelsFetchSearchAndSelectionWithOfflineFixture() throws {
@@ -33,7 +33,9 @@ final class NativeFlowTests: XCTestCase {
         key.tap(); key.typeText("ui-fixture-key")
         let address = app.textFields["provider.baseURL"]
         reveal(address); address.tap(); address.typeText("https://catalog-fixture.invalid/v1")
-        app.swipeUp()
+        let dismissKeyboard = app.buttons["provider.dismissKeyboard"]
+        if dismissKeyboard.exists { dismissKeyboard.tap() }
+        app.scrollViews.firstMatch.swipeUp()
         let fetch = app.buttons["provider.fetchModels"]
         reveal(fetch)
         XCTAssertTrue(fetch.isEnabled)

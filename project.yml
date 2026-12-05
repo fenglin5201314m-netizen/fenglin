@@ -16,7 +16,7 @@ settings:
     SWIFT_OBJC_BRIDGING_HEADER: Core/LocalAgent-Bridging-Header.h
     GENERATE_INFOPLIST_FILE: NO
     MARKETING_VERSION: "0.2.2"
-    CURRENT_PROJECT_VERSION: "5"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   LocalAgent:
     type: application

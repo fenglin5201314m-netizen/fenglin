@@ -209,6 +209,7 @@ struct ProviderEditorScreen: View {
     @State private var confirmFetch = false
     @State private var fetchConsent: ModelFetchConsent?
     @State private var showModelPicker = false
+    @FocusState private var fieldFocused: Bool
 
     init(provider: ProviderConfiguration?) {
         self.provider = provider
@@ -284,6 +285,11 @@ struct ProviderEditorScreen: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 ProviderRoundButton(symbol: "xmark", label: "关闭配置") { cancel() }
             }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("收起键盘") { fieldFocused = false }
+                    .accessibilityIdentifier("provider.dismissKeyboard")
+            }
         }
         .confirmationDialog("确认模型连接的接收方", isPresented: $confirmsSave, titleVisibility: .visible) {
             Button("确认保存设置") { save() }
@@ -352,6 +358,7 @@ struct ProviderEditorScreen: View {
                 .providerSettingsCard()
                 .accessibilityLabel("服务商标签")
                 .accessibilityIdentifier("provider.label")
+                .focused($fieldFocused)
         }
     }
 
@@ -371,6 +378,7 @@ struct ProviderEditorScreen: View {
                     .privacySensitive()
                     .accessibilityLabel("API Key，\(keyPlaceholder)")
                     .accessibilityIdentifier("provider.key")
+                    .focused($fieldFocused)
                     Button {
                         revealsKey.toggle()
                     } label: {
@@ -410,6 +418,7 @@ struct ProviderEditorScreen: View {
                         .frame(minHeight: 62)
                         .accessibilityLabel("自定义 API 基础地址")
                         .accessibilityIdentifier("provider.baseURL")
+                        .focused($fieldFocused)
                     Divider().padding(.horizontal, 20)
                     Toggle("自动附加 \"/v1\"", isOn: $draft.appendV1)
                         .tint(.green)
@@ -464,12 +473,14 @@ struct ProviderEditorScreen: View {
                     .providerSettingsCard()
                     .accessibilityLabel("模型 ID")
                     .accessibilityIdentifier("provider.model")
+                    .focused($fieldFocused)
                 Text("可按服务商文档手动填写。仅在点击获取并确认后，才会请求服务商模型列表；列表不代表当前密钥有调用权限、模型当前可用或支持 Chat Completions。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                 Button {
                     guard canFetch else { return }
+                    fieldFocused = false
                     fetchConsent = try? ModelFetchConsent(baseURL: baseValue, appendV1: draft.appendV1,
                         providerID: provider?.id, keyAccount: provider?.keyAccount, draftKey: keyValue)
                     confirmFetch = fetchConsent != nil
@@ -525,6 +536,7 @@ struct ProviderEditorScreen: View {
                             .padding(.horizontal, 16)
                     } else {
                         Button {
+                            fieldFocused = false
                             showModelPicker = true
                         } label: {
                             Label("选择模型（\(discovery.modelIDs.count)）", systemImage: "list.bullet")
